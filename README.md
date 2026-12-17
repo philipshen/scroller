@@ -119,7 +119,7 @@ recent signals and what each changed, storage, and resets. Appearance (System / 
 
 **Storage.** Bookmarks, likes, highlights, settings, and the model are in AsyncStorage. The Readwise token is in the
 Keychain (`expo-secure-store`). Everything else is a cache (`lib/storage`, the app's cache folder): finished
-articles, pages fetched ahead of time, and the reading history (one file per day, `state/historyStore`). Together
+articles, pages fetched ahead of time, and what you read (one file per day, `state/historyStore`). Together
 they stay under 512 MB; the oldest files go first.
 
 ## Look and feel
@@ -160,10 +160,11 @@ list, so no story shows twice. Comments open in a native sheet (`/comments/[id]`
 a panel beside the story.
 
 Profile is a short grouped list: your stats (read, liked, saved, highlights), Accounts (Hacker News, Readwise),
-Recommender settings (`/settings`), Bookmarks & likes (`/library`), Appearance, and About (`/about`: fully private,
-open source, free forever, and the author's links). Rows come from `components/ListRows`. Each stat opens Bookmarks & likes on that
-list. Its count is your bookmarks and likes; the Read and All filters add the reading history: everything you scrolled past, opened, read, liked, saved, highlighted, or hid, by day,
-with filters and a search over titles, sites, authors, links, and your highlights and notes (all on the device).
+Recommender settings (`/settings`), Saves & likes (`/library`), Appearance, and About (`/about`: fully private,
+open source, free forever, and the author's links). Rows come from `components/ListRows`. Each stat opens Saves & likes on that
+list: Liked & Saved, Liked, Saved, and Read (what you opened, read, or highlighted), by day, with a search over
+titles, sites, authors, links, and your highlights and notes (all on the device). Stories you only scrolled past are
+not kept, only their ids, so they never show twice.
 Stories open in the same reader (`/story/[id]`).
 
 ### Highlights
@@ -171,7 +172,7 @@ Stories open in the same reader (`/story/[id]`).
 In a focused story, long-press a paragraph: Highlight, Highlight with a note, Copy, Share quote (the iOS action sheet;
 `ActionMenu` elsewhere). Highlighted paragraphs get a marker background; long-press one to edit its note or remove it.
 With Readwise connected, highlights and notes go to Readwise (v2 highlights API) and removing one
-removes it there; ones made before connecting are sent with "Send" on the Readwise screen. Bookmarks & likes → Highlights
+removes it there; ones made before connecting are sent with "Send" on the Readwise screen. Saves & likes → Read
 lists the stories. Paragraph-level only: word-level selection needs a native text-selection module (a development build).
 
 Tap the site or author name under a title to open its home page in a native half sheet (`/site`), drag up for full

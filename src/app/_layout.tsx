@@ -73,7 +73,7 @@ function Screens() {
           name="library"
           options={{
             headerShown: true,
-            title: 'Bookmarks & likes',
+            title: 'Saves & likes',
             headerStyle: { backgroundColor: C.page },
             headerTintColor: C.text,
             headerTitleStyle: { fontFamily: FONT, fontWeight: '700' },

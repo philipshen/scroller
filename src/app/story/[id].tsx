@@ -10,7 +10,7 @@ import { useStore } from '../../state/store';
 import { useStoryActions } from '../../state/useStoryActions';
 import { FONT, useTheme } from '../../theme';
 
-/** A story opened from Bookmarks & history, Search, or a link to an HN discussion: the same full-screen reader as the feed. */
+/** A story opened from Saves & likes, Search, or a link to an HN discussion: the same full-screen reader as the feed. */
 export default function StoryScreen() {
   const C = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();

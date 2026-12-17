@@ -392,7 +392,7 @@ function Storage() {
   return (
     <Card
       title="On this phone"
-      hint={`Stories are kept so they open at once, with your reading history (Read and All in Bookmarks & likes). Together they stay under ${mb(MAX_CACHE_BYTES)}: the oldest go first. Bookmarks, likes, and highlights are never dropped.`}
+      hint={`Stories are kept so they open at once, with what you read (Read in Saves & likes). Together they stay under ${mb(MAX_CACHE_BYTES)}: the oldest go first. Bookmarks, likes, and highlights are never dropped.`}
       right={<Text style={s.value}>{mb(used.total)}</Text>}
     >
       <Confirm

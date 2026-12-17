@@ -66,7 +66,7 @@ export function useStoryActions(did: (id: string, t: SignalType) => boolean = ()
       const on = !store.saved[s.id];
       did(s.id, 'save');
       store.toggleSave(s);
-      // A save stays on the phone (Bookmarks & likes), and goes to Readwise when it is connected.
+      // A save stays on the phone (Saves & likes), and goes to Readwise when it is connected.
       // It never asks for an HN login and never touches HN favorites.
       if (on) toReadwise(s);
     },

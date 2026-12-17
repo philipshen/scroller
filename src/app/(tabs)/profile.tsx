@@ -19,7 +19,7 @@ const APPEARANCE = [
   { value: 'light', label: 'Light' },
 ] as const;
 
-const openLibrary = (filter: Filter = 'all') => router.push({ pathname: '/library', params: { filter } });
+const openLibrary = (filter: Filter = 'both') => router.push({ pathname: '/library', params: { filter } });
 
 /**
  * You, as a plain grouped list: your stats, your two accounts (Hacker News,
@@ -51,9 +51,10 @@ export default function ProfileScreen() {
     { label: 'Read', value: history.filter((h) => h.did.includes('read') || h.did.includes('opened')).length, filter: 'read' },
     { label: 'Liked', value: Object.keys(store.liked).length, filter: 'liked' },
     { label: 'Saved', value: Object.keys(store.saved).length, filter: 'saved' },
-    { label: 'Highlights', value: highlights, filter: 'highlights' },
+    // Highlighted stories are in Read.
+    { label: 'Highlights', value: highlights, filter: 'read' },
   ];
-  // Bookmarks and likes only (reading history is a filter inside, kept in the cache).
+  // Saves and likes only (Read is a filter inside, kept in the cache).
   const libraryCount = new Set([...Object.keys(store.saved), ...Object.keys(store.liked)]).size;
   const karmaText = user && karma?.user === user && karma.value !== null ? `${compact(karma.value)} karma` : null;
 
@@ -75,7 +76,7 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Stats: each opens Bookmarks & history on that list */}
+        {/* Stats: each opens Saves & likes on that list */}
         <View style={[s.card, s.stats]}>
           {stats.map((x, i) => (
             <Pressable
@@ -109,7 +110,7 @@ export default function ProfileScreen() {
             detail={calibrationLabel(cal)}
             onPress={() => router.push('/settings')}
           />
-          <Row icon="bookmark" tint="#0a84ff" label="Bookmarks & likes" detail={libraryCount ? compact(libraryCount) : undefined} onPress={() => openLibrary()} last />
+          <Row icon="bookmark" tint="#0a84ff" label="Saves & likes" detail={libraryCount ? compact(libraryCount) : undefined} onPress={() => openLibrary()} last />
         </Group>
 
         <Group>

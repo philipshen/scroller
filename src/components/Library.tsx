@@ -11,14 +11,12 @@ import { useReadwiseSync } from '../state/useReadwiseSync';
 import { COLUMN, FONT, themed, timeAgo, useTheme, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
-export type Filter = 'all' | 'read' | 'liked' | 'saved' | 'highlights' | 'hidden';
+export type Filter = 'both' | 'liked' | 'saved' | 'read';
 const FILTERS: { key: Filter; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'read', label: 'Read' },
+  { key: 'both', label: 'Liked & Saved' },
   { key: 'liked', label: 'Liked' },
   { key: 'saved', label: 'Saved' },
-  { key: 'highlights', label: 'Highlights' },
-  { key: 'hidden', label: 'Hidden' },
+  { key: 'read', label: 'Read' },
 ];
 
 type Row = { story: Story; at: number; did: HistoryKind[] };
@@ -35,12 +33,12 @@ function dayLabel(ms: number): string {
 }
 
 /**
- * Bookmarks & likes (with your reading history as the Read / All filters): everything you scrolled past, opened, read, liked, saved,
- * or highlighted, newest first and grouped by day, with a search over all of
- * it (titles, sites, authors, your highlights and notes). All on the device.
+ * Saves & likes: the stories you liked or saved, newest first and grouped by
+ * day, plus Read (what you opened, read, or highlighted), with a search over
+ * all of it (titles, sites, authors, your highlights and notes), on the device.
  * Tap a story to read it in the app.
  */
-export function Library({ initialFilter = 'all' }: { initialFilter?: Filter }) {
+export function Library({ initialFilter = 'both' }: { initialFilter?: Filter }) {
   const C = useTheme();
   const s = styles(C);
   const store = useStore();
@@ -60,18 +58,15 @@ export function Library({ initialFilter = 'all' }: { initialFilter?: Filter }) {
   const keep = (r: Row) => {
     const id = r.story.id;
     switch (filter) {
-      case 'all':
-        return true;
-      case 'read':
-        return r.did.includes('read') || r.did.includes('opened');
+      case 'both':
+        return !!store.liked[id] || !!store.saved[id];
       case 'liked':
         return !!store.liked[id];
       case 'saved':
         return !!store.saved[id];
-      case 'highlights':
-        return !!store.highlights[id];
-      case 'hidden':
-        return r.did.includes('hidden');
+      case 'read':
+        // Opened or read, or highlighted (you read it to highlight it).
+        return r.did.includes('read') || r.did.includes('opened') || !!store.highlights[id];
     }
   };
   // Every word must appear somewhere in the story or in what you wrote on it.
@@ -185,7 +180,11 @@ export function Library({ initialFilter = 'all' }: { initialFilter?: Filter }) {
                 ? `Nothing matches “${query.trim()}”.`
                 : filter === 'saved'
                   ? 'Nothing saved yet. Tap Save on a story to keep it here.'
-                  : 'Nothing here yet. Stories you scroll past, read, like, or save show up here.'}
+                  : filter === 'liked'
+                    ? 'Nothing liked yet. Tap the heart on a story.'
+                    : filter === 'read'
+                      ? 'Stories you open show up here.'
+                      : 'Stories you like or save show up here.'}
             </Text>
           </View>
         }

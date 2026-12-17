@@ -124,6 +124,13 @@ function learn(s: Persisted, story: Story, type: SignalType): Model {
   });
 }
 
+/** Older versions also kept stories you only scrolled past: drop those. */
+function readOnly(h: Record<string, HistoryEntry>): Record<string, HistoryEntry> {
+  const out: Record<string, HistoryEntry> = {};
+  for (const [id, e] of Object.entries(h)) if (e.did.some((d) => d !== 'seen')) out[id] = e;
+  return out;
+}
+
 /** Everything but the history (saved apart) and the Readwise token (Keychain). */
 function persist(state: Persisted) {
   const { history: _history, readwise: _readwise, ...rest } = state;
@@ -152,7 +159,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           tips: saved.tips ?? [],
           readwiseDocs: saved.readwiseDocs ?? {},
           readwise: token ?? saved.readwise ?? null,
-          history: Object.keys(history).length ? history : (oldHistory ?? {}),
+          history: readOnly(Object.keys(history).length ? history : (oldHistory ?? {})),
           highlights: saved.highlights ?? {},
           settings: { ...DEFAULT_SETTINGS, ...saved.settings },
           model: saved.model?.version === 1 ? saved.model : emptyModel(),
@@ -214,12 +221,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // Seen stories are only remembered by id (so they never show twice); scrolling
+  // past a story does not put it in the history (that holds what you opened or read).
   const markSeen = useCallback((story: Story) => {
-    setState((s) =>
-      s.seen.includes(story.id) && s.history[story.id]
-        ? s
-        : { ...s, seen: s.seen.includes(story.id) ? s.seen : [...s.seen, story.id].slice(-MAX_SEEN), history: track(s.history, story, 'seen') },
-    );
+    setState((s) => (s.seen.includes(story.id) ? s : { ...s, seen: [...s.seen, story.id].slice(-MAX_SEEN) }));
   }, []);
 
   const setSettings = useCallback((patch: Partial<Settings>) => {
