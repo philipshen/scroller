@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -26,7 +26,7 @@ import { linkParts } from '../lib/linkify';
 import { openLink, openVideo } from '../lib/openLink';
 import { reportStory } from '../lib/readerReport';
 import type { FeedItem, Story } from '../reco/types';
-import { useHighlights } from '../state/useHighlights';
+import { useStore } from '../state/store';
 import { avatarColor, compact, FONT, themed, timeAgo, useTheme, type Palette } from '../theme';
 import { router } from 'expo-router';
 import { ArticleBody, AutoImage, LeadImage } from './ArticleBody';
@@ -425,7 +425,9 @@ function Body({
   a: PageActions;
 }) {
   const { story } = item;
-  const hl = useHighlights(story, article?.kind === 'article' ? (article.byline ?? article.siteName) : null);
+  // Paragraphs you highlighted earlier keep their marker (there is no long-press menu any more).
+  const highlights = useStore().highlights[story.id]?.items;
+  const marks = useMemo(() => new Map((highlights ?? []).map((h) => [h.block, h])), [highlights]);
   const C = useTheme();
   const s = useStyles();
   const winH = useWindowDimensions().height;
@@ -458,10 +460,7 @@ function Body({
           skipImage={lead ?? undefined}
           // Links work on a card too: a tap on a link opens it; a tap on the text focuses the story.
           links
-          marks={hl.marks}
-          // Focused only: long-press a paragraph for highlight, note, copy, share.
-          onLongPressBlock={reader ? hl.onLongPressBlock : undefined}
-          onPressText={reader ? onTap : undefined}
+          marks={marks}
         />
       </>
     );

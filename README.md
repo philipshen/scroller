@@ -169,11 +169,8 @@ Stories open in the same reader (`/story/[id]`).
 
 ### Highlights
 
-In a focused story, long-press a paragraph: Highlight, Highlight with a note, Copy, Share quote (the iOS action sheet;
-`ActionMenu` elsewhere). Highlighted paragraphs get a marker background; long-press one to edit its note or remove it.
-With Readwise connected, highlights and notes go to Readwise (v2 highlights API) and removing one
-removes it there; ones made before connecting are sent with "Send" on the Readwise screen. Saves & likes → Read
-lists the stories. Paragraph-level only: word-level selection needs a native text-selection module (a development build).
+There is no long-press menu. Highlights made with the old one still show their marker, stay in Readwise, and their
+stories are in Saves & likes → Read. Making new highlights waits for native text selection (a development build).
 
 Tap the site or author name under a title to open its home page in a native half sheet (`/site`), drag up for full
 height. Comments open in a native half sheet too (`/comments/[id]`).
