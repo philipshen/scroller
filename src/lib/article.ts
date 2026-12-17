@@ -111,6 +111,8 @@ export async function fetchPage(url: string, opts: { pdf?: boolean } = {}): Prom
     return { kind: 'fail', result: page(url, (e as Error).name === 'TimeoutError' ? 'timeout' : 'fetch-failed') };
   }
   const finalUrl = res.url || url;
+  // A redirect into a local or private address: never read or keep what came back.
+  if (!canFetch(finalUrl)) return { kind: 'fail', result: page(url, 'unsafe-url', false) };
   const contentType = res.headers.get('content-type') ?? '';
   if (isPdf(contentType, finalUrl)) {
     if (!res.ok || opts.pdf === false) return { kind: 'pdf', url: finalUrl, base64: null };

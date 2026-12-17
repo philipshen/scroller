@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../../components/Pressable';
 import { searchStories } from '../../../lib/hn';
 import { rememberStory } from '../../../lib/storyCache';
 import type { Story } from '../../../reco/types';

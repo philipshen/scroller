@@ -286,8 +286,12 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
                 liked={!!store.liked[railStory.id]}
                 saved={!!store.saved[railStory.id]}
                 a={actionsFor(railStory, open?.index ?? feed.active)}
-                onRefresh={open ? undefined : refresh}
-                refreshing={feed.refreshing}
+                feed={{
+                  focused: !!open,
+                  refreshing: feed.refreshing,
+                  onRefresh: refresh,
+                  onNext: () => (open ? closeStory(true) : goTo(feed.active + 1)),
+                }}
               />
             </View>
           ) : null}

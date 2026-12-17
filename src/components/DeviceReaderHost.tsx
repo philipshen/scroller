@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ArticleResult } from '../lib/articleTypes';
+import { cleanArticle } from '../lib/articleSafety';
 import { deviceCanLoad, onDeviceJobs, takeDeviceJob, type DeviceJob } from '../lib/deviceReader';
 import { LIVE_JS } from '../lib/engineScripts.generated';
 
@@ -51,8 +52,9 @@ export function DeviceReaderHost() {
 
   const onMessage = (e: WebViewMessageEvent) => {
     try {
-      const m = JSON.parse(e.nativeEvent.data) as { ok: boolean; result?: ArticleResult };
-      done(m.ok && m.result?.kind === 'article' ? m.result : null);
+      // The page itself could post this: rebuild it from a strict schema (lib/articleSafety).
+      const m = JSON.parse(e.nativeEvent.data) as { ok?: unknown; result?: unknown };
+      done(m.ok === true ? cleanArticle(m.result) : null);
     } catch {
       done(null);
     }

@@ -20,3 +20,9 @@ test('linkifySpans keeps styles and leaves existing links alone', () => {
   const out = linkifySpans([{ text: 'bold https://a.dev/x', b: true as const }, { text: 'link', href: 'https://b.dev' }]);
   assert.deepEqual(out, [{ text: 'bold ', b: true }, { text: 'https://a.dev/x', b: true, href: 'https://a.dev/x' }, { text: 'link', href: 'https://b.dev' }]);
 });
+
+test('a magnet link is one link, and addresses inside longer words are not links', () => {
+  const magnet = 'magnet:?xt=urn:btih:85537f8f&dn=Nemo.2026&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce';
+  assert.deepEqual(linkParts(`Get it: ${magnet}`), [{ text: 'Get it: ' }, { text: magnet, href: magnet }]);
+  assert.deepEqual(linkParts('x%2Fhttps://evil.example/a'), [{ text: 'x%2Fhttps://evil.example/a' }]);
+});

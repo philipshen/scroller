@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, tapFeedback } from '../components/Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toast } from '../components/Toast';
 import { Segmented } from '../components/ui';
@@ -158,7 +159,11 @@ function FreshSlider() {
         maximumValue={10}
         step={1}
         value={saved}
-        onValueChange={setLive}
+        onValueChange={(v) => {
+          // A tick at each step.
+          if (v !== (live ?? saved)) tapFeedback();
+          setLive(v);
+        }}
         onSlidingComplete={(v) => {
           setLive(null);
           st.setSettings({ discovery: v / 10 });
@@ -188,7 +193,11 @@ function PopularitySlider() {
         maximumValue={POPULARITY.length - 1}
         step={1}
         value={saved}
-        onValueChange={setLive}
+        onValueChange={(v) => {
+          // A tick at each step.
+          if (v !== (live ?? saved)) tapFeedback();
+          setLive(v);
+        }}
         onSlidingComplete={(v) => {
           setLive(null);
           st.setSettings({ popularity: POPULARITY[v].value });

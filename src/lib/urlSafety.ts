@@ -50,11 +50,14 @@ function privateV6(raw: string): boolean {
   const mapped = ip.match(/^(?:::ffff:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/);
   if (mapped) return privateV4(mapped[1]);
   if (/^::ffff:/.test(ip) || /^64:ff9b:/.test(ip)) return true; // hex form of a mapped address: refuse
-  const first = parseInt(ip.split(':')[0] || '0', 16);
-  if ((first & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
-  if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
-  if ((first & 0xff00) === 0xff00) return true; // multicast
-  if (first === 0x2001 && ip.startsWith('2001:db8')) return true; // documentation
+  // Only global unicast (2000::/3) is public; everything else (::/96, fc00::/7,
+  // fe80::/10, fec0::/10, multicast, ...) is refused by default.
+  const parts = ip.split(':');
+  const first = parseInt(parts[0] || '0', 16);
+  const second = parseInt(parts[1] || '0', 16);
+  if ((first & 0xe000) !== 0x2000) return true;
+  if (first === 0x2002) return true; // 6to4: wraps an IPv4 address
+  if (first === 0x2001 && (second === 0 || second === 0x0db8)) return true; // Teredo, documentation
   return false;
 }
 

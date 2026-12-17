@@ -1,5 +1,6 @@
 import { createContext, memo, useContext, type ReactElement } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Pressable } from './Pressable';
 import type { ABlock, ASpan } from '../lib/articleTypes';
 import { linkifySpans } from '../lib/linkify';
 import { openLink } from '../lib/openLink';
@@ -129,7 +130,7 @@ export const ArticleBody = memo(function ArticleBody({
    */
   const press = (i: number, spans: ASpan[], node: ReactElement) =>
     onLongPressBlock ? (
-      <Pressable key={i} onLongPress={() => onLongPressBlock(i, spans.map((x) => x.text).join('').trim())} onPress={onPressText} delayLongPress={380}>
+      <Pressable key={i} onLongPress={() => onLongPressBlock(i, spans.map((x) => x.text).join('').trim())} onPress={onPressText} haptic={false} delayLongPress={380}>
         {node}
       </Pressable>
     ) : (

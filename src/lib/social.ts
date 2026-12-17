@@ -5,7 +5,7 @@
  */
 import type { ArticleResult } from './articleTypes.ts';
 import { htmlToPlain } from './html.ts';
-import { getJson as fetchJson } from './net.ts';
+import { canFetch, getJson as fetchJson } from './net.ts';
 
 type Post = Extract<ArticleResult, { kind: 'post' }>;
 const TIMEOUT_MS = 8000;
@@ -34,7 +34,8 @@ export function socialTarget(url: string): SocialTarget | null {
   }
   // Mastodon (and compatible servers): https://host/@user/123456789012345678
   const m = /^\/@[\w.-]+(?:@[\w.-]+)?\/(\d{15,20})\/?$/.exec(u.pathname);
-  if (m && u.protocol === 'https:') return { network: 'mastodon', host: u.host, id: m[1] };
+  // Any host can run Mastodon: only ones the app may fetch (no local or private addresses).
+  if (m && u.protocol === 'https:' && canFetch(url)) return { network: 'mastodon', host: u.host, id: m[1] };
   return null;
 }
 

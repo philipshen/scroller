@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable } from './Pressable';
 import { FONT, themed, useTheme, type Palette } from '../theme';
 
 export function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {

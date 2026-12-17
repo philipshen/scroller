@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
@@ -8,9 +7,9 @@ import {
   Animated,
   Easing,
   Image,
+  Keyboard,
   Linking,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -19,12 +18,13 @@ import {
   type NativeSyntheticEvent,
   type ScrollViewInstance,
 } from 'react-native';
+import { Pressable } from './Pressable';
 import { useArticle } from '../lib/article';
 import type { ABlock, ArticleResult } from '../lib/articleTypes';
 import { htmlToPlain } from '../lib/html';
 import { paywallSiteFor } from '../lib/paywall';
 import { linkParts } from '../lib/linkify';
-import { openLink } from '../lib/openLink';
+import { openLink, openVideo } from '../lib/openLink';
 import { reportStory } from '../lib/readerReport';
 import type { FeedItem, Story } from '../reco/types';
 import { useHighlights } from '../state/useHighlights';
@@ -34,8 +34,8 @@ import { router } from 'expo-router';
 import { ArticleBody, AutoImage, LeadImage } from './ArticleBody';
 import { viewImage } from './ImageViewer';
 import { InlineComments } from './CommentsSheet';
+import { RevealInput } from './storyScroll';
 import { HtmlText } from './HtmlText';
-import { PageFrame } from './PageFrame';
 
 const useStyles = () => styles(useTheme());
 
@@ -97,7 +97,6 @@ export const RAIL_BOTTOM = 16;
 /** Above the tab bar; Android's focus progress bar sits on the screen's bottom edge, so clear it there. */
 const PROJECT_BOTTOM = Platform.OS === 'android' ? 34 : 16;
 
-const plural = (n: number, word: string) => `${compact(n)} ${word}${n === 1 ? '' : 's'}`;
 
 /** Every open and close gets a haptic: firmer to open, lighter to close. */
 function haptic(open: boolean) {
@@ -227,6 +226,7 @@ function pdfOf(a: ArticleResult | null): string | null {
 
 /** The PDF itself: a sheet on iOS (its web view shows PDFs); Android hands it to a PDF app or the browser. */
 function openPdf(url: string) {
+  if (!/^https?:\/\//i.test(url)) return;
   if (Platform.OS === 'ios') router.push({ pathname: '/site', params: { url } });
   else Linking.openURL(url).catch(() => {});
 }
@@ -337,17 +337,6 @@ function PostContent({ item, post, links, a }: { item: FeedItem; post: Extract<A
   );
 }
 
-/** A video player that keeps 16:9 at any width. */
-function Player({ url }: { url: string }) {
-  const s = useStyles();
-  const [h, setH] = useState(0);
-  return (
-    <View style={[s.lead, { aspectRatio: 16 / 9, overflow: 'hidden' }]} onLayout={(e) => setH(Math.round(e.nativeEvent.layout.height))}>
-      {h > 0 ? <PageFrame url={url} height={h} /> : null}
-    </View>
-  );
-}
-
 function Skeleton() {
   const s = useStyles();
   return (
@@ -394,55 +383,39 @@ function StoryFooter({
       ? [article.byline ? `By ${article.byline}` : null, article.siteName ?? story.domain, `${article.minutes} min read`].filter(Boolean).join(' · ')
       : null;
 
-  const inner = (
-    <>
-      <Pressable onPress={a.onComments} style={s.discHead} accessibilityLabel="Open the comments">
-        <View style={s.y}>
-          <Text style={s.yText}>Y</Text>
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={s.discTitle}>Discussion on Hacker News</Text>
-          <Text style={s.meta} numberOfLines={1}>
-            {plural(story.points, 'point')} · {plural(story.comments, 'comment')} · by {story.author}
-          </Text>
-        </View>
-        {full ? null : <Ionicons name="chevron-forward" size={18} color={C.faint} />}
-      </Pressable>
-      {top.map((c) => (
-        <Pressable key={c.id} onPress={a.onComments} style={s.discComment}>
-          <Text style={s.commentHead}>{c.author}</Text>
-          <Text style={s.commentText} numberOfLines={3}>
-            {htmlToPlain(c.html!)}
-          </Text>
-        </Pressable>
-      ))}
-      {!full && story.comments === 0 ? <Text style={s.commentText}>No comments yet. Start the discussion.</Text> : null}
-      {full ? null : (
-        <Pressable style={[s.endBtn, s.endBtnMain]} onPress={a.onComments}>
-          <Ionicons name="chatbubble" size={16} color={C.onAccent} />
-          <Text style={[s.endBtnText, { color: C.onAccent }]} numberOfLines={1}>
-            {story.comments ? `Comments (${compact(story.comments)})` : 'Comment'}
-          </Text>
-        </Pressable>
-      )}
-    </>
-  );
-
   return (
     <View style={s.footer}>
       {source ? <Text style={s.endSource}>{source}</Text> : null}
+      <View style={s.endRule} accessibilityRole="header">
+        <View style={s.endLine} />
+        <Text style={s.endLabel}>End of Post</Text>
+        <View style={s.endLine} />
+      </View>
       <Pressable style={s.endBtn} onPress={a.onNext}>
         <Text style={s.endBtnText}>{nextLabel}</Text>
         <Ionicons name="arrow-down" size={16} color={C.text} />
       </Pressable>
-      {isLiquidGlassAvailable() ? (
-        <GlassView style={s.disc} glassEffectStyle="regular" tintColor={C.accent + '1f'}>
-          {inner}
-        </GlassView>
+      {full ? (
+        <InlineComments story={story} />
       ) : (
-        <View style={[s.disc, s.discFlat]}>{inner}</View>
+        // On a card: a short preview; tapping opens the comments sheet.
+        <View style={s.preview}>
+          {top.map((c) => (
+            <Pressable key={c.id} onPress={a.onComments} style={s.discComment}>
+              <Text style={s.commentHead}>{c.author}</Text>
+              <Text style={s.commentText} numberOfLines={3}>
+                {htmlToPlain(c.html!)}
+              </Text>
+            </Pressable>
+          ))}
+          <Pressable style={s.endBtn} onPress={a.onComments}>
+            <Ionicons name="chatbubble-outline" size={16} color={C.text} />
+            <Text style={s.endBtnText} numberOfLines={1}>
+              {story.comments ? `${compact(story.comments)} ${story.comments === 1 ? 'comment' : 'comments'}` : 'Comment'}
+            </Text>
+          </Pressable>
+        </View>
       )}
-      {full ? <InlineComments story={story} /> : null}
       {story.url ? (
         <Text
           style={s.report}
@@ -522,16 +495,19 @@ function Body({
   } else if (article?.kind === 'video')
     rest = (
       <>
-        {reader ? (
-          <Player url={article.embedUrl} />
-        ) : (
-          <View style={s.videoWrap}>
-            {article.thumbnail ? <Image source={{ uri: article.thumbnail }} style={[s.lead, { aspectRatio: 16 / 9 }]} resizeMode="cover" /> : <View style={[s.lead, { aspectRatio: 16 / 9 }]} />}
-            <View style={s.play}>
-              <Ionicons name="play" size={30} color="#fff" />
-            </View>
+        {/* Videos play in their own app (YouTube, Vimeo), never embedded: tap the picture when the story is open. */}
+        <Pressable
+          disabled={!reader}
+          onPress={() => openVideo(article.url)}
+          style={s.videoWrap}
+          accessibilityRole="button"
+          accessibilityLabel="Watch the video"
+        >
+          {article.thumbnail ? <Image source={{ uri: article.thumbnail }} style={[s.lead, { aspectRatio: 16 / 9 }]} resizeMode="cover" /> : <View style={[s.lead, { aspectRatio: 16 / 9 }]} />}
+          <View style={s.play}>
+            <Ionicons name="play" size={30} color="#fff" />
           </View>
-        )}
+        </Pressable>
       </>
     );
   else if (article?.kind === 'page' || article?.kind === 'pdf')
@@ -616,16 +592,14 @@ export function Rail({
   liked,
   saved,
   a,
-  onRefresh,
-  refreshing = false,
+  feed,
 }: {
   story: Story;
   liked: boolean;
   saved: boolean;
   a: Pick<PageActions, 'onUpvote' | 'onComments' | 'onSave' | 'onShare'>;
-  /** The feed only: back to the top, with fresh stories. Sits apart, below the story's actions. */
-  onRefresh?: () => void;
-  refreshing?: boolean;
+  /** The feed only: a button apart, below Share (see FeedButton). */
+  feed?: FeedButtonProps;
 }) {
   const C = useTheme();
   const s = useStyles();
@@ -642,16 +616,56 @@ export function Rail({
       <RailButton icon="chatbubble-outline" label={compact(story.comments)} onPress={a.onComments} a11y="Comments" />
       <RailButton icon={saved ? 'bookmark' : 'bookmark-outline'} color={saved ? C.accent : undefined} onPress={a.onSave} a11y={saved ? 'Remove from saved' : 'Save'} />
       <RailButton icon="paper-plane-outline" onPress={a.onShare} a11y="Share" />
-      {onRefresh ? (
+      {feed ? (
         <View style={s.railApart}>
-          {refreshing ? (
-            <ActivityIndicator color={C.text} style={{ height: 32 }} accessibilityLabel="Refreshing" />
-          ) : (
-            <RailButton icon="refresh" size={30} onPress={onRefresh} a11y="Refresh: back to the top, with new stories" />
-          )}
+          <FeedButton {...feed} />
         </View>
       ) : null}
     </View>
+  );
+}
+
+type FeedButtonProps = {
+  /** A story is focused: the button goes to the next post. Otherwise it refreshes the feed. */
+  focused: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
+  onNext: () => void;
+};
+
+const SWAP_MS = 280;
+
+/**
+ * Refresh (back to the top, with new stories) while browsing; a down arrow
+ * (the next post) while a story is focused. The two icons swap with a spin:
+ * the refresh arrow turns and fades as the down arrow turns into place.
+ */
+function FeedButton({ focused, refreshing, onRefresh, onNext }: FeedButtonProps) {
+  const C = useTheme();
+  const s = useStyles();
+  const [t] = useState(() => new Animated.Value(focused ? 1 : 0));
+  useEffect(() => {
+    const anim = Animated.timing(t, { toValue: focused ? 1 : 0, duration: SWAP_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: true });
+    anim.start();
+    return () => anim.stop();
+  }, [focused, t]);
+  const spin = (from: string, to: string) => t.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
+  const grow = (from: number, to: number) => t.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
+  if (refreshing && !focused) return <ActivityIndicator color={C.text} style={s.feedBtn} accessibilityLabel="Refreshing" />;
+  return (
+    <Pressable
+      onPress={focused ? onNext : onRefresh}
+      hitSlop={10}
+      style={({ pressed }) => [s.feedBtn, pressed && { transform: [{ scale: 0.86 }] }]}
+      accessibilityLabel={focused ? 'Next post' : 'Refresh: back to the top, with new stories'}
+    >
+      <Animated.View style={[s.feedIcon, { opacity: grow(1, 0), transform: [{ rotate: spin('0deg', '180deg') }, { scale: grow(1, 0.5) }] }]}>
+        <Ionicons name="refresh" size={30} color={C.text} style={s.railShadow} />
+      </Animated.View>
+      <Animated.View style={[s.feedIcon, { opacity: grow(0, 1), transform: [{ rotate: spin('-180deg', '0deg') }, { scale: grow(0.5, 1) }] }]}>
+        <Ionicons name="arrow-down" size={30} color={C.text} style={s.railShadow} />
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -809,10 +823,25 @@ function StoryViewImpl({
     }
   };
 
+  /** Scroll a text box (a reply in the comments) to just above the keyboard, once the keyboard is up. */
+  const revealInput = (input: unknown) => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      sub.remove();
+      (scroll.current as unknown as { scrollResponderScrollNativeHandleToKeyboard?: (n: unknown, offset: number, noNegative: boolean) => void } | null)?.scrollResponderScrollNativeHandleToKeyboard?.(
+        input,
+        24,
+        true,
+      );
+    });
+    setTimeout(() => sub.remove(), 1500);
+  };
+
   return (
     <View style={[s.page, height ? { height } : s.fill]}>
       <Animated.ScrollView
         ref={scroll}
+        // A reply box in the comments: the keyboard pushes the content up instead of covering it.
+        automaticallyAdjustKeyboardInsets
         style={s.fill}
         // Still scrollable while it glides back to the top after unfocusing.
         scrollEnabled={focused || full}
@@ -832,6 +861,8 @@ function StoryViewImpl({
       >
         <Pressable
           onPress={tap}
+          // Focusing and unfocusing give their own, stronger haptic.
+          haptic={false}
           // Unfocused: long-press opens it too. Focused: long-press never unfocuses (paragraphs have their own menu).
           onLongPress={focused ? () => {} : canOpen ? tap : undefined}
           delayLongPress={LONG_PRESS_MS}
@@ -839,7 +870,9 @@ function StoryViewImpl({
           accessibilityLabel={focused ? undefined : 'Read the story'}
           accessible={!focused}
         >
-          <Body item={item} article={article} loading={loading} all={full} reader={focused} nextLabel={nextLabel} onTap={tap} a={a} />
+          <RevealInput.Provider value={revealInput}>
+            <Body item={item} article={article} loading={loading} all={full} reader={focused} nextLabel={nextLabel} onTap={tap} a={a} />
+          </RevealInput.Provider>
         </Pressable>
         {/* Room to scroll the end clear of the actions. */}
         {full ? <View style={{ height: 200 + bottomSpace }} /> : null}
@@ -864,6 +897,18 @@ function StoryViewImpl({
           >
             <Ionicons name="logo-x" size={20} color="#fff" />
             <Text style={s.projectText}>View on X</Text>
+          </Pressable>
+        </View>
+      ) : article?.kind === 'video' ? (
+        // A video: the same floating button, in the service's color, into its app.
+        <View style={[s.projectFloat, { bottom: PROJECT_BOTTOM + bottomSpace }]} pointerEvents="box-none">
+          <Pressable
+            onPress={() => openVideo(article.url)}
+            style={({ pressed }) => [s.project, { backgroundColor: /vimeo/i.test(article.url) ? '#1AB7EA' : '#FF0033' }, pressed && { opacity: 0.8 }]}
+            accessibilityLabel="Watch the video"
+          >
+            <Ionicons name={/vimeo/i.test(article.url) ? 'logo-vimeo' : 'logo-youtube'} size={21} color="#fff" />
+            <Text style={s.projectText}>{/vimeo/i.test(article.url) ? 'Watch on Vimeo' : 'Watch on YouTube'}</Text>
           </Pressable>
         </View>
       ) : pdfOf(article) ? (
@@ -937,6 +982,8 @@ const styles = themed((C: Palette) =>
     railFloat: { position: 'absolute', right: 0, width: RAIL_W, alignItems: 'center' },
     rail: { alignItems: 'center', gap: 22 },
     railApart: { marginTop: 14, minHeight: 32, justifyContent: 'center' },
+    feedBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    feedIcon: { position: 'absolute' },
     railBtn: { alignItems: 'center', minWidth: 56 },
     // A soft halo in the page color keeps icons readable where text runs under them.
     railShadow: { textShadowColor: C.page, textShadowRadius: 8, textShadowOffset: { width: 0, height: 0 } },
@@ -945,16 +992,14 @@ const styles = themed((C: Palette) =>
     // Clear of the action column, which floats over the bottom right.
     footer: { gap: 10, marginTop: 8 },
     endSource: { fontFamily: FONT, color: C.faint, fontSize: 13 },
-    disc: { borderRadius: 18, padding: 14, gap: 12, overflow: 'hidden' },
-    discFlat: { backgroundColor: C.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
-    discHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    discTitle: { fontFamily: FONT, color: C.text, fontSize: 15, fontWeight: '700' },
+    // "End of Post": an orange rule with the words in the middle.
+    endRule: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, marginBottom: 4 },
+    endLine: { flex: 1, height: StyleSheet.hairlineWidth * 2, backgroundColor: C.accent },
+    endLabel: { fontFamily: FONT, color: C.accent, fontSize: 12.5, letterSpacing: 0.6, textTransform: 'uppercase' },
+    preview: { gap: 10 },
     discComment: { gap: 3, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: C.accent + '66' },
-    y: { width: 30, height: 30, borderRadius: 7, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
-    yText: { fontFamily: FONT, color: C.onAccent, fontSize: 17, fontWeight: '800' },
     // Full-width buttons, stacked.
     endBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 999, backgroundColor: C.surface2 },
-    endBtnMain: { backgroundColor: C.accent },
     endBtnText: { fontFamily: FONT, color: C.text, fontSize: 14.5, fontWeight: '700' },
     report: { fontFamily: FONT, color: C.faint, fontSize: 12.5, textDecorationLine: 'underline', alignSelf: 'flex-start', paddingVertical: 4 },
     videoWrap: { justifyContent: 'center', alignItems: 'center' },

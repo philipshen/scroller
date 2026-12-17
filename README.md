@@ -129,13 +129,15 @@ components read the current one with `useTheme()` and build styles per palette w
 
 There is no header: one story fills the screen from the status bar to the tab bar, and nothing of the next one shows.
 Every story has the same layout, on the card and open alike: the title at the top (same place, same font), the source
-line, the first image, then the text. At the end: a "Next post" button, then "Discussion on Hacker News" (Liquid Glass
-on iOS 26). Open, the whole comment section follows right there (`InlineComments`: 15 top-level comments at a time,
-replies folded, upvotes; Reply and "Add a comment" open the comments sheet with its reply box ready); on a card, a
+line, the first image, then the text. At the end: an orange "End of Post" rule, a "Next post" button, then the
+comments. Open, the whole comment section follows right there (`InlineComments`: 15 top-level comments at a time,
+replies folded, upvotes); "Add a comment" and Reply open a text box in place (the keyboard pushes the story up), or
+the HN login when you are not logged in. HN does not publish comment scores, so comments show none. On a card, a
 short preview. Plain-text links in titles, posts, comments, and articles are real links (`lib/linkify`); links to HN
 discussions open in the app (`lib/openLink`, `/story/[id]` fetches any HN item). Social posts (X, Bluesky, Mastodon;
 `lib/social.ts`) have no headline: the author and the post
-take the title's place. Show HN posts get a large "Open project" button floating at the bottom, above the tab bar (in-app browser). Posts on X get a "View on X" button in the same place, in X blue; it opens the X app (`twitter://status?id=`) when the phone has it, else x.com. PDFs and arXiv papers get "View PDF" there. The meta line under a title reads "site · 4 min read · #3 on HN" (the front-page place in orange, when it has one; no posted time). On focus the bottom fade wipes away top to bottom (300 ms). Images keep their own shape (never cropped; very tall ones show whole in a 0.6-ratio box); SVGs, icons, avatars, and logos are left out, small images keep their own size. In an open story, tap an image to see it full screen (`ImageViewer`): drag it away in any direction to dismiss, pinch to zoom (iOS).
+take the title's place. Show HN posts get a large "Open project" button floating at the bottom, above the tab bar (in-app browser). Posts on X get a "View on X" button in the same place, in X blue; it opens the X app (`twitter://status?id=`) when the phone has it, else x.com. PDFs and arXiv papers get "View PDF" there. Videos (YouTube, Vimeo) are never embedded: their picture and a "Watch on
+YouTube" button open the video in its app when the phone has it (`openVideo`), as do video links in text. The meta line under a title reads "site · 4 min read · #3 on HN" (the front-page place in orange, when it has one; no posted time). On focus the bottom fade wipes away top to bottom (300 ms). Images keep their own shape (never cropped; very tall ones show whole in a 0.6-ratio box); SVGs, icons, avatars, and logos are left out, small images keep their own size. In an open story, tap an image to see it full screen (`ImageViewer`): drag it away in any direction to dismiss, pinch to zoom (iOS).
 
 Tap a story to focus it: the same view starts scrolling in place (nothing is swapped or re-mounted, so images never
 reload), and it stops fading out at the bottom. Only the "Next post" button moves on. A progress bar
@@ -144,7 +146,10 @@ stays put. It renders the rest of
 the article a moment later, so the tap feels instant. Tap again, or swipe down from the top, to unfocus: it scrolls back
 to the top. Focus it again and it glides back to where you left off. The actions (heart = upvote, comments, save,
 share) are one fixed column on the right, like Instagram Reels; they stay put while stories swipe past. Below them,
-apart, a refresh button goes back to the top of the feed and loads fresh stories (the same as pulling down at the top).
+apart, one more button: refresh (back to the top with fresh stories, the same as pulling down at the top) while
+browsing, and a down arrow (the next post) while a story is focused; the icons swap with a spin.
+
+Every button gives a light haptic tick (`components/Pressable`, used everywhere instead of React Native's).
 
 Navigation is the system tab bar (`expo-router/native-tabs`; Liquid Glass on iOS 26): **For You**, **Top**, **New**,
 **Profile**, and **Search** apart on the right (`role="search"`; `(tabs)/search`, HN Search through Algolia, by
@@ -182,6 +187,13 @@ that site. If that gets clearly more of the article (more than 1.2 × the words 
 warning goes away. The warning's "Sign in" button opens the site's own page in a web view (`/signin`); it shares cookies
 with the hidden browser, so a login there carries over, and "Done" reloads that site's stories. The app keeps no list
 of sign-ins and never sees the password.
+
+### Safety
+
+Pages are untrusted. The app fetches only public http(s) addresses (`lib/urlSafety`: no local, private, or special
+IPv4/IPv6 ranges, checked again after redirects). Results from the full browser visit come from a script inside a
+third-party page, so they are rebuilt from a strict schema with web links only (`lib/articleSafety`). Links from pages
+open only as web pages (in-app browser), HN items (in the app), or magnet links.
 
 ### Reader problems → GitHub issues
 

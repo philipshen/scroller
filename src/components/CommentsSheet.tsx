@@ -1,16 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, tapFeedback } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Comment } from '../lib/hn';
 import { hn } from '../lib/hnClient';
-import { rememberStory } from '../lib/storyCache';
 import type { Story } from '../reco/types';
 import { useStore } from '../state/store';
 import { useThread } from '../state/useThread';
 import { avatarColor, compact, DARK as C, FONT, themed, timeAgo, useTheme } from '../theme';
 import { HtmlText } from './HtmlText';
+import { RevealInput } from './storyScroll';
 import { toast } from './Toast';
 
 /** Comment colors, from the app palette (dark or light). */
@@ -94,6 +95,8 @@ type Ctx = {
   onVote: (c: Comment) => void;
   onReply: (c: Comment) => void;
   onEngage: () => void;
+  /** In a story's own comments: the reply box under this comment, while writing to it */
+  composer?: (parentId: string) => ReactNode;
 };
 const CommentCtx = createContext<Ctx | null>(null);
 
@@ -131,11 +134,15 @@ function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null
         <View style={s.metaRow}>
           <Text style={[s.metaText, { color: p.dim }]}>{ctx.local.has(c.id) ? 'just now' : timeAgo(c.time)}</Text>
           {c.html ? (
-            <Text style={[s.metaAction, { color: p.dim }]} onPress={() => ctx.onReply(c)}>
+            <Text style={[s.metaAction, { color: p.dim }]} onPress={() => {
+                tapFeedback();
+                ctx.onReply(c);
+              }}>
               Reply
             </Text>
           ) : null}
         </View>
+        {ctx.composer?.(c.id)}
       </View>
       {c.html && !ctx.local.has(c.id) ? (
         <Pressable onPress={() => ctx.onVote(c)} hitSlop={10} style={s.vote} accessibilityLabel={voted ? 'Unvote comment' : 'Upvote comment'}>
@@ -174,6 +181,7 @@ const TopComment = memo(function TopComment({ c, inset = 16 }: { c: Comment; ins
             <Text
               style={[s.more, { color: p.dim }]}
               onPress={() => {
+                tapFeedback();
                 ctx.onEngage();
                 setShown(visible + (visible === 0 ? 3 : 10));
               }}
@@ -183,7 +191,10 @@ const TopComment = memo(function TopComment({ c, inset = 16 }: { c: Comment; ins
             </Text>
           ) : null}
           {visible > 0 ? (
-            <Text style={[s.more, { color: p.dim }]} onPress={() => setShown(0)}>
+            <Text style={[s.more, { color: p.dim }]} onPress={() => {
+                tapFeedback();
+                setShown(0);
+              }}>
               Hide <Ionicons name="chevron-up" size={12} />
             </Text>
           ) : null}
@@ -369,6 +380,7 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
         <Text
           key={k}
           onPress={() => {
+            tapFeedback();
             engage();
             setSort(k);
           }}
@@ -533,35 +545,82 @@ const PAGE = 15;
  */
 export function InlineComments({ story, inset = 0 }: { story: Story; inset?: number }) {
   const p = paletteFor(useTheme());
+  const { account } = useStore();
   const { thread, error, retry } = useThread(story.id, story.comments > 0);
   const [count, setCount] = useState(PAGE);
-  const write = (reply?: string) => {
-    rememberStory(story);
-    router.push({ pathname: '/comments/[id]', params: reply ? { id: story.id, reply } : { id: story.id } });
+  /** Where you are writing: the story (a new comment) or a comment's id (a reply). */
+  const [writing, setWriting] = useState<string | null>(null);
+  const [posted, setPosted] = useState<{ parent: string; c: Comment }[]>([]);
+  const login = () => router.push('/login');
+  /** Write a comment (parent = the story) or a reply; not logged in: log in first. */
+  const write = (parent: string) => {
+    if (!account) {
+      toast('Log in to Hacker News to comment.', { label: 'Log in', onPress: login });
+      login();
+      return;
+    }
+    setWriting(parent);
   };
-  const { voted, vote } = useCommentVotes(story, () => {}, () => router.push('/login'));
-  const ctx = useMemo<Ctx>(
-    () => ({ op: story.author, p, voted, local: EMPTY, onEngage: () => {}, onReply: (c) => write(c.id), onVote: vote }),
-    // write and vote only use the values listed
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [story, voted, p],
+  const send = async (parent: string, text: string) => {
+    if (!account) return false;
+    try {
+      await hn.comment(account, story.id, parent, text);
+      const html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split(/\n{2,}/).join('<p>');
+      setPosted((x) => [...x, { parent, c: { id: `local-${Date.now()}`, author: account.user, time: Date.now() / 1000, html, children: [], descendants: 0 } }]);
+      setWriting(null);
+      toast(parent === story.id ? 'Comment posted to Hacker News.' : 'Reply posted to Hacker News.');
+      return true;
+    } catch (e) {
+      toast((e as Error).message);
+      return false;
+    }
+  };
+  const box = (parent: string, label: string) => (
+    <InlineComposer key={parent} p={p} placeholder={label} onCancel={() => setWriting(null)} onSend={(t) => send(parent, t)} />
   );
-  const list = (thread?.comments ?? []).filter((c) => c.html || c.children.length);
+  const { voted, vote } = useCommentVotes(story, () => {}, login);
+  const ctx = useMemo<Ctx>(
+    () => ({
+      op: story.author,
+      p,
+      voted,
+      local: new Set(posted.map((x) => x.c.id)),
+      onEngage: () => {},
+      onReply: (c) => write(c.id),
+      onVote: vote,
+      composer: (id) => (writing === id ? box(id, 'Write a reply…') : null),
+    }),
+    // write, vote, and box only use the values listed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [story, voted, p, writing, posted, account],
+  );
+  const list = useMemo(
+    () => withLocal((thread?.comments ?? []).filter((c) => c.html || c.children.length), posted, story.id),
+    [thread, posted, story.id],
+  );
+  const total = Math.max(story.comments, list.length) + posted.length;
 
   return (
     <CommentCtx.Provider value={ctx}>
       <View style={{ gap: 4 }}>
-        <Pressable onPress={() => write()} style={[s.inlineAdd, { marginHorizontal: inset, backgroundColor: p.inputBg }]} accessibilityRole="button">
-          <Ionicons name="chatbubble-outline" size={16} color={p.dim} />
-          <Text style={[s.inlineAddText, { color: p.dim }]}>Add a comment…</Text>
-        </Pressable>
-        {story.comments === 0 ? (
+        <Text style={[s.inlineTitle, { color: p.text, paddingHorizontal: inset }]}>
+          {total ? `${compact(total)} ${total === 1 ? 'comment' : 'comments'}` : 'Comments'}
+        </Text>
+        {writing === story.id ? (
+          <View style={{ paddingHorizontal: inset }}>{box(story.id, 'Add a comment…')}</View>
+        ) : (
+          <Pressable onPress={() => write(story.id)} style={[s.inlineAdd, { marginHorizontal: inset, backgroundColor: p.inputBg }]} accessibilityRole="button">
+            <Ionicons name="chatbubble-outline" size={16} color={p.dim} />
+            <Text style={[s.inlineAddText, { color: p.dim }]}>Add a comment…</Text>
+          </Pressable>
+        )}
+        {story.comments === 0 && !posted.length ? (
           <Text style={[s.metaText, { color: p.dim, paddingHorizontal: inset, paddingVertical: 12 }]}>No comments yet. Start the discussion.</Text>
         ) : error ? (
           <Text style={[s.more, { color: p.dim, paddingHorizontal: inset, paddingVertical: 12 }]} onPress={retry}>
             Could not load comments. Try again
           </Text>
-        ) : !thread ? (
+        ) : !thread && !posted.length ? (
           <ActivityIndicator color={p.dim} style={{ paddingVertical: 24 }} />
         ) : (
           <>
@@ -582,7 +641,54 @@ export function InlineComments({ story, inset = 0 }: { story: Story; inset?: num
   );
 }
 
+/** A text box right in the comments: opens with the keyboard up, scrolled just above it. */
+function InlineComposer({ p, placeholder, onSend, onCancel }: { p: Palette; placeholder: string; onSend: (text: string) => Promise<boolean>; onCancel: () => void }) {
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const reveal = useContext(RevealInput);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const go = async () => {
+    if (!text.trim() || sending) return;
+    setSending(true);
+    const ok = await onSend(text.trim());
+    setSending(false);
+    if (ok) setText('');
+  };
+  return (
+    <View style={[s.composerBox, { backgroundColor: p.inputBg }]}>
+      <TextInput
+        ref={input}
+        value={text}
+        onChangeText={setText}
+        placeholder={placeholder}
+        placeholderTextColor={p.dim}
+        style={[s.input, { color: p.text, backgroundColor: 'transparent', paddingHorizontal: 0 }]}
+        multiline
+        autoFocus
+        onFocus={() => reveal?.(input.current)}
+      />
+      <View style={s.composerActions}>
+        <Text
+          style={[s.metaAction, { color: p.dim }]}
+          onPress={() => {
+            tapFeedback();
+            onCancel();
+          }}
+        >
+          Cancel
+        </Text>
+        <Pressable onPress={go} disabled={!text.trim() || sending} hitSlop={8} accessibilityLabel="Post">
+          {sending ? <ActivityIndicator color={C.accent} /> : <Ionicons name="arrow-up-circle" size={30} color={text.trim() ? C.accent : p.sendIdle} />}
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  inlineTitle: { fontFamily: FONT, fontSize: 15, marginTop: 6 },
+  composerBox: { borderRadius: 16, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 6, marginVertical: 8, gap: 4 },
+  composerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 16 },
   inlineAdd: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 20, paddingHorizontal: 14, height: 40, marginVertical: 8 },
   inlineAddText: { fontFamily: FONT, fontSize: 14 },
   inlineMore: { alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingVertical: 12, marginTop: 6 },

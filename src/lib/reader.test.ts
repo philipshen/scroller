@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { parseHTML } from 'linkedom';
 import { extractFromHtml as extract, htmlToBlocks as toBlocks } from '../engine/core.ts';
 import { parseItemPage } from './hnAccount.ts';
+import { cleanArticle } from './articleSafety.ts';
 import { checkUrl, isPrivateAddress } from './urlSafety.ts';
 import { videoEmbed } from './video.ts';
 
@@ -81,6 +82,8 @@ test('isPrivateAddress covers private, loopback, link-local, mapped', () => {
   for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:7f00:1'])
     assert.ok(isPrivateAddress(ip), ip);
   for (const ip of ['8.8.8.8', '172.32.0.1', '104.16.0.1', '2606:4700::1111']) assert.ok(!isPrivateAddress(ip), ip);
+  // IPv6: only global unicast is public.
+  for (const ip of ['::7f00:1', 'fec0::1', '2002:7f00:1::', '2001:0:1::1', '2001:db8::1', '100::1']) assert.ok(isPrivateAddress(ip), ip);
 });
 
 test('checkUrl refuses schemes, ports, credentials, internal hosts, private literals', () => {
@@ -99,4 +102,32 @@ test('htmlToBlocks leaves out SVGs, avatars, logos, small images, and share line
   );
   assert.deepEqual(b.map((x) => x.t), ['p', 'img']);
   assert.equal(b[1].t === 'img' && b[1].src, 'https://ex.com/chart.png');
+});
+
+test('cleanArticle rebuilds page reader results: web links only, known fields only', () => {
+  const raw = {
+    kind: 'article',
+    url: 'https://ex.com/a',
+    title: 'T',
+    byline: null,
+    siteName: null,
+    leadImage: 'javascript:alert(1)',
+    excerpt: 'e',
+    words: 300,
+    minutes: 2,
+    pdfUrl: 'https://evil.example/x.pdf',
+    blocks: [
+      { t: 'p', spans: [{ text: 'a', href: 'javascript:alert(1)' }, { text: 'b', href: 'https://ok.example' }] },
+      { t: 'img', src: 'file:///etc/passwd', alt: '' },
+      { t: 'script', text: 'x' },
+    ],
+  };
+  const r = cleanArticle(raw);
+  assert.ok(r && r.kind === 'article');
+  if (r?.kind !== 'article') return;
+  assert.equal(r.leadImage, null);
+  assert.equal('pdfUrl' in r, false);
+  assert.deepEqual(r.blocks, [{ t: 'p', spans: [{ text: 'a' }, { text: 'b', href: 'https://ok.example' }] }]);
+  assert.equal(cleanArticle({ kind: 'page', url: 'https://ex.com' }), null);
+  assert.equal(cleanArticle({ ...raw, url: 'file:///x' }), null);
 });
