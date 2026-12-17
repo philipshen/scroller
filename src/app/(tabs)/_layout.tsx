@@ -1,0 +1,55 @@
+import { NativeTabs } from 'expo-router/native-tabs';
+import { useMemo } from 'react';
+import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TAB_BAR_IOS, TabBarContext } from '../../components/TabBar';
+import { FONT, useTheme } from '../../theme';
+
+/**
+ * The system tab bar (Liquid Glass on iOS 26): the three feeds, then you.
+ * Screens turn off automatic insets: the feeds' paged lists size themselves
+ * to the screen and keep clear of the bar on their own (see FeedScreen).
+ */
+export default function TabsLayout() {
+  const C = useTheme();
+  const insets = useSafeAreaInsets();
+  // The iOS bar floats over the screen; Android's takes its own space.
+  const ios = Platform.OS === 'ios';
+  const space = ios ? TAB_BAR_IOS + insets.bottom : 0;
+  // The system bar stays put while a story is focused; a progress bar sits just above it.
+  const bar = useMemo(() => ({ setHidden: () => {}, space }), [space]);
+  const page = { backgroundColor: C.page };
+  return (
+    <TabBarContext.Provider value={bar}>
+      <NativeTabs
+        tintColor={C.accent}
+        minimizeBehavior="never"
+        labelStyle={{ fontFamily: FONT }}
+        backgroundColor={C.page}
+      >
+        <NativeTabs.Trigger name="index" disableAutomaticContentInsets contentStyle={page}>
+          <NativeTabs.Trigger.Icon sf={{ default: 'sparkles', selected: 'sparkles' }} md="auto_awesome" />
+          <NativeTabs.Trigger.Label>For You</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="top" disableAutomaticContentInsets contentStyle={page}>
+          <NativeTabs.Trigger.Icon sf={{ default: 'flame', selected: 'flame.fill' }} md="local_fire_department" />
+          <NativeTabs.Trigger.Label>Top</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="new" disableAutomaticContentInsets contentStyle={page}>
+          <NativeTabs.Trigger.Icon sf={{ default: 'clock', selected: 'clock.fill' }} md="schedule" />
+          <NativeTabs.Trigger.Label>New</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="profile" disableAutomaticContentInsets contentStyle={page}>
+          <NativeTabs.Trigger.Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} md="account_circle" />
+          <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        {/* Search sits apart, on the right of the bar (iOS 26). Its screen keeps the
+            automatic insets: it has a native header with a search field. */}
+        <NativeTabs.Trigger name="search" role="search" contentStyle={page}>
+          <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
+          <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+    </TabBarContext.Provider>
+  );
+}

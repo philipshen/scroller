@@ -1,13 +1,21 @@
 {
   "expo": {
-    "name": "hackernews-tmp",
-    "slug": "hackernews-tmp",
+    "name": "Scroller",
+    "slug": "scroller",
     "version": "1.0.0",
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.philipshen.scroller",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -16,10 +24,37 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.philipshen.scroller"
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-web-browser",
+      "expo-font",
+      "expo-background-task",
+      "expo-secure-store"
+    ],
+    "scheme": "scroller",
+    "experiments": {
+      "typedRoutes": true
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "73d4746d-bf9a-4448-b98d-080d45c1900f"
+      }
+    },
+    "owner": "shenberg",
+    "updates": {
+      "url": "https://u.expo.dev/73d4746d-bf9a-4448-b98d-080d45c1900f"
     }
   }
 }
