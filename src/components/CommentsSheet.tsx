@@ -78,6 +78,8 @@ type Ctx = {
   op: string;
   /** The story these comments are on (for "Continue this thread") */
   storyId: string;
+  /** Buttons work (Reply, upvote, View replies). Off on a feed card: a tap there opens the story; only links work. */
+  interactive: boolean;
   p: Palette;
   voted: ReadonlySet<string>;
   local: ReadonlySet<string>;
@@ -114,10 +116,17 @@ function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null
         <View style={s.metaRow}>
           <Text style={[s.metaText, { color: p.dim }]}>{ctx.local.has(c.id) ? 'just now' : timeAgo(c.time)}</Text>
           {c.html ? (
-            <Text style={[s.metaAction, { color: p.dim }]} onPress={() => {
-                tapFeedback();
-                ctx.onReply(c);
-              }}>
+            <Text
+              style={[s.metaAction, { color: p.dim }]}
+              onPress={
+                ctx.interactive
+                  ? () => {
+                      tapFeedback();
+                      ctx.onReply(c);
+                    }
+                  : undefined
+              }
+            >
               Reply
             </Text>
           ) : null}
@@ -125,7 +134,7 @@ function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null
         {ctx.composer?.(c.id)}
       </View>
       {c.html && !ctx.local.has(c.id) ? (
-        <Pressable onPress={() => ctx.onVote(c)} hitSlop={10} style={s.vote} accessibilityLabel={voted ? 'Unvote comment' : 'Upvote comment'}>
+        <Pressable onPress={() => ctx.onVote(c)} disabled={!ctx.interactive} hitSlop={10} style={s.vote} accessibilityLabel={voted ? 'Unvote comment' : 'Upvote comment'}>
           <Ionicons name={voted ? 'caret-up' : 'caret-up-outline'} size={20} color={voted ? C.accent : p.voteIdle} />
         </Pressable>
       ) : null}
@@ -149,10 +158,14 @@ function CommentNode({ c, depth }: { c: Comment; depth: number }) {
       {deeper ? (
         <Text
           style={[s.continue, { color: C.accent }]}
-          onPress={() => {
-            tapFeedback();
-            router.push({ pathname: '/thread/[id]', params: { id: c.id, story: ctx.storyId } });
-          }}
+          onPress={
+            ctx.interactive
+              ? () => {
+                  tapFeedback();
+                  router.push({ pathname: '/thread/[id]', params: { id: c.id, story: ctx.storyId } });
+                }
+              : undefined
+          }
         >
           Continue this thread ({compact(c.descendants)} more) →
         </Text>
@@ -194,11 +207,15 @@ const TopComment = memo(function TopComment({ c, inset = 16, open = false }: { c
           {visible < kids.length ? (
             <Text
               style={[s.more, { color: p.dim }]}
-              onPress={() => {
-                tapFeedback();
-                ctx.onEngage();
-                setShown(visible + (visible === 0 ? 3 : 10));
-              }}
+              onPress={
+                ctx.interactive
+                  ? () => {
+                      tapFeedback();
+                      ctx.onEngage();
+                      setShown(visible + (visible === 0 ? 3 : 10));
+                    }
+                  : undefined
+              }
             >
               {visible === 0
                 ? `View ${compact(c.descendants)} ${c.descendants === 1 ? 'reply' : 'replies'}`
@@ -209,10 +226,14 @@ const TopComment = memo(function TopComment({ c, inset = 16, open = false }: { c
           {visible > 0 ? (
             <Text
               style={[s.more, { color: p.dim }]}
-              onPress={() => {
-                tapFeedback();
-                setShown(0);
-              }}
+              onPress={
+                ctx.interactive
+                  ? () => {
+                      tapFeedback();
+                      setShown(0);
+                    }
+                  : undefined
+              }
             >
               Hide <Ionicons name="chevron-up" size={12} />
             </Text>
@@ -358,6 +379,7 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
     () => ({
       op: shown?.author ?? '',
       storyId: shown?.id ?? '',
+      interactive: true,
       p,
       voted,
       local: new Set(posted.map((x) => x.c.id)),
@@ -569,6 +591,7 @@ export function ThreadView({ story, commentId }: { story: Story; commentId: stri
     () => ({
       op: story.author,
       storyId: story.id,
+      interactive: true,
       p,
       voted,
       local: EMPTY,
@@ -613,7 +636,7 @@ const PAGE = 15;
  * comment, with replies folded, upvotes, and Reply. Writing (a comment or a
  * reply) happens in the comments sheet, which opens with its reply box ready.
  */
-export function InlineComments({ story, inset = 0 }: { story: Story; inset?: number }) {
+export function InlineComments({ story, inset = 0, interactive = true }: { story: Story; inset?: number; interactive?: boolean }) {
   const p = paletteFor(useTheme());
   const { account } = useStore();
   const { thread, error, retry } = useThread(story.id, story.comments > 0);
@@ -653,6 +676,7 @@ export function InlineComments({ story, inset = 0 }: { story: Story; inset?: num
     () => ({
       op: story.author,
       storyId: story.id,
+      interactive,
       p,
       voted,
       local: new Set(posted.map((x) => x.c.id)),
@@ -663,7 +687,7 @@ export function InlineComments({ story, inset = 0 }: { story: Story; inset?: num
     }),
     // write, vote, and box only use the values listed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [story, voted, p, writing, posted, account],
+    [story, voted, p, writing, posted, account, interactive],
   );
   const list = useMemo(
     () => withLocal((thread?.comments ?? []).filter((c) => c.html || c.children.length), posted, story.id),
@@ -676,7 +700,7 @@ export function InlineComments({ story, inset = 0 }: { story: Story; inset?: num
         {writing === story.id ? (
           <View style={{ paddingHorizontal: inset }}>{box(story.id, 'Add a comment…')}</View>
         ) : (
-          <Pressable onPress={() => write(story.id)} style={[s.inlineAdd, { marginHorizontal: inset, backgroundColor: p.inputBg }]} accessibilityRole="button">
+          <Pressable onPress={() => write(story.id)} disabled={!interactive} style={[s.inlineAdd, { marginHorizontal: inset, backgroundColor: p.inputBg }]} accessibilityRole="button">
             <Ionicons name="chatbubble-outline" size={16} color={p.dim} />
             <Text style={[s.inlineAddText, { color: p.dim }]}>Add a comment…</Text>
           </Pressable>
@@ -695,7 +719,7 @@ export function InlineComments({ story, inset = 0 }: { story: Story; inset?: num
               <TopComment key={c.id} c={c} inset={inset} />
             ))}
             {count < list.length ? (
-              <Pressable onPress={() => setCount(count + PAGE)} style={[s.inlineMore, { marginHorizontal: inset, borderColor: p.line }]} accessibilityRole="button">
+              <Pressable onPress={() => setCount(count + PAGE)} disabled={!interactive} style={[s.inlineMore, { marginHorizontal: inset, borderColor: p.line }]} accessibilityRole="button">
                 <Text style={[s.inlineMoreText, { color: p.text }]}>
                   Show more comments ({compact(list.length - count)} more)
                 </Text>

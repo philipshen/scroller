@@ -29,7 +29,7 @@ The app fetches each story's page itself and turns it into simple blocks it rend
    become text the same way.
 4. If that found no article (bot walls, JavaScript-only sites), or the site has a paywall: a **full browser visit**
    in a hidden WebView (`DeviceReaderHost`), with the user's own logins; the longer read wins.
-5. Otherwise the page's summary and top comments, with a "Read on site" button.
+5. Otherwise the page's picture and summary, a "Read on <site>" button, and the comments.
 
 **The reader engine** (`src/engine`) is Mozilla Readability + our block builder (`lib/blocks`) + the site parsers
 (`lib/sites`) + pdf.js (`unpdf`) + paywall detection (`lib/paywall`), bundled by esbuild
@@ -132,8 +132,12 @@ Every story has the same layout, on the card and open alike: the title at the to
 line, the first image, then the text. At the end: an orange rule with the comment count ("12 comments"), then the
 whole comment section, on the card and open alike (`InlineComments`: 15 top-level comments at a time,
 replies folded, upvotes); "Add a comment" and Reply open a text box in place (the keyboard pushes the story up), or
-the HN login when you are not logged in. The next post is the down arrow in the action column. Links, buttons, and a
-video's picture work on a card too; a tap anywhere else on a card opens the story. HN does not publish comment scores, so comments show none. Like HN, comments have no pictures: the name and the text.
+the HN login when you are not logged in. The next post is the down arrow in the action column.
+
+On a card, a tap focuses the story, wherever it lands, except on a short list of obvious controls: orange links, a
+video's play button, the floating buttons (Open project, View on X, Watch on YouTube, View PDF), Sign in on a paywall
+note, and "Read on <site>" (the button pages the reader cannot show get; it is the only way to the original). The
+site name, Reply, upvotes, View replies, and "Add a comment" work once the story is focused. HN does not publish comment scores, so comments show none. Like HN, comments have no pictures: the name and the text.
 Replies are a real tree: each level indented behind a thread line. Five levels down, "Continue this thread →" opens
 that comment and its replies on their own screen (`/thread/[id]`), nested from the top again. Plain-text links in titles, posts, comments, and articles are real links (`lib/linkify`); links to HN
 discussions open in the app (`lib/openLink`, `/story/[id]` fetches any HN item). Social posts (X, Bluesky, Mastodon;

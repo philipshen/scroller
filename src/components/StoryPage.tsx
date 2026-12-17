@@ -101,12 +101,6 @@ function haptic(open: boolean) {
   Haptics.impactAsync(open ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
 
-/** What a story can show. Pages we cannot read open in the browser. */
-function shape(story: Story, article: ArticleResult | null) {
-  const readable = !!story.text || article?.kind === 'article' || article?.kind === 'post';
-  return { readable, canOpen: readable || article?.kind === 'video' };
-}
-
 /** The picture under the title: the article's lead image, or else its first image. */
 function leadOf(article: Extract<ArticleResult, { kind: 'article' }>): string | null {
   if (article.leadImage) return article.leadImage;
@@ -186,7 +180,20 @@ function homeOf(story: Story): string {
 }
 
 /** Title and source line. */
-function Head({ item, article, links, a }: { item: FeedItem; article: ArticleResult | null; links: boolean; a: PageActions }) {
+function Head({
+  item,
+  article,
+  links,
+  interactive,
+  a,
+}: {
+  item: FeedItem;
+  article: ArticleResult | null;
+  links: boolean;
+  /** The story is open: the site name opens its home page (on a card, a tap there opens the story) */
+  interactive: boolean;
+  a: PageActions;
+}) {
   const { story } = item;
   const s = useStyles();
   return (
@@ -196,7 +203,13 @@ function Head({ item, article, links, a }: { item: FeedItem; article: ArticleRes
         <Linked text={story.title.replace(/^(Show|Ask|Launch|Tell) HN:\s*/i, '')} links={links} />
       </Text>
       <View style={s.metaRow}>
-        <Pressable onPress={() => openHome(homeOf(story))} style={s.source} hitSlop={6} accessibilityLabel={`About ${story.domain ?? story.author}`}>
+        <Pressable
+          onPress={() => openHome(homeOf(story))}
+          disabled={!interactive}
+          style={s.source}
+          hitSlop={6}
+          accessibilityLabel={`About ${story.domain ?? story.author}`}
+        >
           <Favicon domain={story.domain} />
           <Text style={s.meta} numberOfLines={1}>
             <Text style={s.metaStrong}>{story.domain ?? story.author}</Text>
@@ -359,11 +372,14 @@ function Skeleton() {
 function StoryFooter({
   item,
   article,
+  interactive,
   onHeight,
   a,
 }: {
   item: FeedItem;
   article: ArticleResult | null;
+  /** The story is open: comment controls and the report link work (on a card, only links do) */
+  interactive: boolean;
   /** Its height, with its top margin (the part of the page that is not the article) */
   onHeight?: (h: number) => void;
   a: PageActions;
@@ -384,12 +400,12 @@ function StoryFooter({
         <Text style={s.endLabel}>{story.comments ? `${compact(story.comments)} ${story.comments === 1 ? 'comment' : 'comments'}` : 'No comments yet'}</Text>
         <View style={s.endLine} />
       </View>
-      <InlineComments story={story} />
+      <InlineComments story={story} interactive={interactive} />
       {story.url ? (
         <Text
           style={s.report}
           // Opens a pre-filled GitHub issue.
-          onPress={() => reportStory({ id: story.id, url: story.url!, title: story.title })}
+          onPress={interactive ? () => reportStory({ id: story.id, url: story.url!, title: story.title }) : undefined}
         >
           Reader view look wrong? Report it.
         </Text>
@@ -437,7 +453,7 @@ function Body({
   // (a card shows all of a short story, so its footer too).
   const complete = all || (article?.kind === 'article' ? article.blocks.length <= CARD_BLOCKS : !loading);
   const footer = complete ? (
-    <StoryFooter item={item} article={article} onHeight={onFooterHeight} a={a} />
+    <StoryFooter item={item} article={article} interactive={reader} onHeight={onFooterHeight} a={a} />
   ) : null;
 
   if (article?.kind === 'post')
@@ -492,6 +508,15 @@ function Body({
             {article.excerpt}
           </Text>
         ) : null}
+        {article.kind === 'page' ? (
+          // The reader could not show this page: an obvious button opens the original (on a card too).
+          <Pressable onPress={a.onOpen} style={({ pressed }) => [s.readOnSite, pressed && { opacity: 0.7 }]} accessibilityRole="link">
+            <Ionicons name="open-outline" size={17} color={C.text} />
+            <Text style={s.readOnSiteText} numberOfLines={1}>
+              Read on {story.domain ?? 'the site'}
+            </Text>
+          </Pressable>
+        ) : null}
       </>
     );
   else if (loading) rest = <Skeleton />;
@@ -499,7 +524,7 @@ function Body({
 
   return (
     <>
-      <Head item={item} article={article} links a={a} />
+      <Head item={item} article={article} links interactive={reader} a={a} />
       {rest}
       {footer}
     </>
@@ -681,7 +706,6 @@ function StoryViewImpl({
   const { story } = item;
   const s = useStyles();
   const { article, loading } = useArticle(story.id, story.url, load);
-  const { canOpen } = shape(story, article);
   const scroll = useRef<ScrollViewInstance>(null);
   const lastY = useRef(0);
   const dragFromTop = useRef(false);
@@ -761,11 +785,7 @@ function StoryViewImpl({
       a.onRead(false);
       return;
     }
-    if (!canOpen) {
-      // Nothing to read in the app: open the original, but not while it is still loading.
-      if (!loading) a.onOpen();
-      return;
-    }
+    // Every story focuses, readable or not; the original opens only from its own button (Read on site).
     haptic(true);
     a.onRead(true);
   };
@@ -834,7 +854,7 @@ function StoryViewImpl({
           // Focusing and unfocusing give their own, stronger haptic.
           haptic={false}
           // Unfocused: long-press opens it too. Focused: long-press never unfocuses (paragraphs have their own menu).
-          onLongPress={focused ? () => {} : canOpen ? tap : undefined}
+          onLongPress={focused ? () => {} : tap}
           delayLongPress={LONG_PRESS_MS}
           style={s.content}
           accessibilityLabel={focused ? undefined : 'Read the story'}
@@ -987,6 +1007,8 @@ const styles = themed((C: Palette) =>
     endLine: { flex: 1, height: StyleSheet.hairlineWidth * 2, backgroundColor: C.accent },
     endLabel: { fontFamily: FONT, color: C.accent, fontSize: 12.5, letterSpacing: 0.6, textTransform: 'uppercase' },
     preview: { gap: 10 },
+    readOnSite: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 11, paddingHorizontal: 18, borderRadius: 999, backgroundColor: C.surface2, marginTop: 4 },
+    readOnSiteText: { fontFamily: FONT, color: C.text, fontSize: 15 },
     discComment: { gap: 3, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: C.accent + '66' },
     // Full-width buttons, stacked.
     endBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 999, backgroundColor: C.surface2 },
