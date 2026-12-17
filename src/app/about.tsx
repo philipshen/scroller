@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Group, Note, Row } from '../components/ListRows';
 import { REPO, reportProblem } from '../lib/readerReport';
@@ -33,9 +33,7 @@ export default function AboutScreen() {
     <View style={s.root}>
       <ScrollView style={s.column} contentContainerStyle={{ padding: 16, paddingTop: 20, paddingBottom: insets.bottom + 40, gap: 26 }}>
         <View style={s.head}>
-          <View style={s.logo}>
-            <Text style={s.logoText}>Y</Text>
-          </View>
+          <Image source={require('../../assets/icon.png')} style={s.logo} accessibilityIgnoresInvertColors />
           <Text style={s.name}>Scroller</Text>
           <Text style={s.version}>for Hacker News{version ? ` · Version ${version}` : ''}</Text>
         </View>
@@ -80,8 +78,7 @@ const styles = themed((C: Palette) =>
     root: { flex: 1, backgroundColor: C.bg, alignItems: 'center' },
     column: { flex: 1, width: '100%', maxWidth: COLUMN, backgroundColor: C.page },
     head: { alignItems: 'center', gap: 6 },
-    logo: { width: 64, height: 64, borderRadius: 15, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
-    logoText: { fontFamily: FONT, color: '#fff', fontSize: 32, fontWeight: '700' },
+    logo: { width: 72, height: 72, borderRadius: 16, marginBottom: 6 },
     name: { fontFamily: FONT, color: C.text, fontSize: 20, fontWeight: '700' },
     version: { fontFamily: FONT, color: C.dim, fontSize: 13 },
     fine: { fontFamily: FONT, color: C.faint, fontSize: 12, textAlign: 'center' },
