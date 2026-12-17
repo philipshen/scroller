@@ -364,6 +364,7 @@ function StoryFooter({
   n,
   nextLabel,
   full,
+  onHeight,
   a,
 }: {
   item: FeedItem;
@@ -371,6 +372,8 @@ function StoryFooter({
   n: number;
   nextLabel: string;
   full: boolean;
+  /** Its height, with its top margin (the part of the page that is not the article) */
+  onHeight?: (h: number) => void;
   a: PageActions;
 }) {
   const { story } = item;
@@ -384,7 +387,7 @@ function StoryFooter({
       : null;
 
   return (
-    <View style={s.footer}>
+    <View style={s.footer} onLayout={onHeight ? (e) => onHeight(e.nativeEvent.layout.height + FOOTER_MARGIN) : undefined}>
       {source ? <Text style={s.endSource}>{source}</Text> : null}
       <View style={s.endRule} accessibilityRole="header">
         <View style={s.endLine} />
@@ -442,6 +445,7 @@ function Body({
   reader,
   nextLabel = 'Next post',
   onTap,
+  onFooterHeight,
   a,
 }: {
   item: FeedItem;
@@ -452,6 +456,8 @@ function Body({
   nextLabel?: string;
   /** A tap on the text (focused: unfocus) */
   onTap?: () => void;
+  /** The end of the story (Next post, comments) changed height: it is left out of the progress bar */
+  onFooterHeight?: (h: number) => void;
   a: PageActions;
 }) {
   const { story } = item;
@@ -464,7 +470,9 @@ function Body({
   // The footer goes after the last of the story: shown once everything is rendered
   // (a card shows all of a short story, so its footer too).
   const complete = all || (article?.kind === 'article' ? article.blocks.length <= CARD_BLOCKS : !loading);
-  const footer = complete ? <StoryFooter item={item} article={article} n={reader ? 3 : 2} nextLabel={nextLabel} full={reader && all} a={a} /> : null;
+  const footer = complete ? (
+    <StoryFooter item={item} article={article} n={reader ? 3 : 2} nextLabel={nextLabel} full={reader && all} onHeight={onFooterHeight} a={a} />
+  ) : null;
 
   if (article?.kind === 'post')
     return (
@@ -598,7 +606,7 @@ export function Rail({
   liked: boolean;
   saved: boolean;
   a: Pick<PageActions, 'onUpvote' | 'onComments' | 'onSave' | 'onShare'>;
-  /** The feed only: a button apart, below Share (see FeedButton). */
+  /** The feed only: one more button, below Share (see FeedButton). */
   feed?: FeedButtonProps;
 }) {
   const C = useTheme();
@@ -616,11 +624,7 @@ export function Rail({
       <RailButton icon="chatbubble-outline" label={compact(story.comments)} onPress={a.onComments} a11y="Comments" />
       <RailButton icon={saved ? 'bookmark' : 'bookmark-outline'} color={saved ? C.accent : undefined} onPress={a.onSave} a11y={saved ? 'Remove from saved' : 'Save'} />
       <RailButton icon="paper-plane-outline" onPress={a.onShare} a11y="Share" />
-      {feed ? (
-        <View style={s.railApart}>
-          <FeedButton {...feed} />
-        </View>
-      ) : null}
+      {feed ? <FeedButton {...feed} /> : null}
     </View>
   );
 }
@@ -634,11 +638,12 @@ type FeedButtonProps = {
 };
 
 const SWAP_MS = 280;
+/** Space above the end of a story (its footer). */
+const FOOTER_MARGIN = 8;
 
 /**
- * Refresh (back to the top, with new stories) while browsing; a down arrow
- * (the next post) while a story is focused. The two icons swap with a spin:
- * the refresh arrow turns and fades as the down arrow turns into place.
+ * One arrow below Share. Browsing: it points up (back to the top of the feed,
+ * with new stories). A story focused: it turns to point down (the next post).
  */
 function FeedButton({ focused, refreshing, onRefresh, onNext }: FeedButtonProps) {
   const C = useTheme();
@@ -649,21 +654,16 @@ function FeedButton({ focused, refreshing, onRefresh, onNext }: FeedButtonProps)
     anim.start();
     return () => anim.stop();
   }, [focused, t]);
-  const spin = (from: string, to: string) => t.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
-  const grow = (from: number, to: number) => t.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
   if (refreshing && !focused) return <ActivityIndicator color={C.text} style={s.feedBtn} accessibilityLabel="Refreshing" />;
   return (
     <Pressable
       onPress={focused ? onNext : onRefresh}
-      hitSlop={10}
+      hitSlop={8}
       style={({ pressed }) => [s.feedBtn, pressed && { transform: [{ scale: 0.86 }] }]}
-      accessibilityLabel={focused ? 'Next post' : 'Refresh: back to the top, with new stories'}
+      accessibilityLabel={focused ? 'Next post' : 'Back to the top, with new stories'}
     >
-      <Animated.View style={[s.feedIcon, { opacity: grow(1, 0), transform: [{ rotate: spin('0deg', '180deg') }, { scale: grow(1, 0.5) }] }]}>
-        <Ionicons name="refresh" size={30} color={C.text} style={s.railShadow} />
-      </Animated.View>
-      <Animated.View style={[s.feedIcon, { opacity: grow(0, 1), transform: [{ rotate: spin('-180deg', '0deg') }, { scale: grow(0.5, 1) }] }]}>
-        <Ionicons name="arrow-down" size={30} color={C.text} style={s.railShadow} />
+      <Animated.View style={{ transform: [{ rotate: t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
+        <Ionicons name="arrow-up" size={36} color={C.text} style={s.railShadow} />
       </Animated.View>
     </Pressable>
   );
@@ -725,15 +725,21 @@ function StoryViewImpl({
   const scroll = useRef<ScrollViewInstance>(null);
   const lastY = useRef(0);
   const dragFromTop = useRef(false);
-  /** Viewport and content heights, so the progress bar knows the range before the first scroll. */
-  const size = useRef({ view: 0, content: 0 });
+  /**
+   * Viewport and content heights, so the progress bar knows the range before the
+   * first scroll. `footer` and `spacer` (the end of the story: Next post and the
+   * comments, then room below) are not part of the article, so not of its progress.
+   */
+  const size = useRef({ view: 0, content: 0, footer: 0, spacer: 0 });
   const [full, setFull] = useState(focused);
   // Progress for the progress bar: the scroll position over the scroll range, on the
   // native side (no JavaScript per frame, so it never jitters).
   const [scrollY] = useState(() => new Animated.Value(0));
   const [maxY] = useState(() => new Animated.Value(1));
   const [progress] = useState(() => Animated.divide(scrollY, maxY).interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }));
-  const measure = () => maxY.setValue(Math.max(1, size.current.content - size.current.view));
+  /** How far the article itself scrolls: until its end (the footer's top) reaches the bottom of the screen. */
+  const articleRange = () => Math.max(0, size.current.content - size.current.footer - size.current.spacer - size.current.view);
+  const measure = () => maxY.setValue(Math.max(1, articleRange()));
   /** The latest JavaScript scroll handler (the native event below calls it too). */
   const onScrollJs = useRef<(e: NativeSyntheticEvent<NativeScrollEvent>) => void>(() => {});
   // The handler is read only when a scroll event arrives, never during render.
@@ -752,7 +758,11 @@ function StoryViewImpl({
     const t = setTimeout(
       () => {
         // Make sure the card ends exactly at the top, however the glide went.
-        if (!focused) scroll.current?.scrollTo({ y: 0, animated: false });
+        if (!focused) {
+          scroll.current?.scrollTo({ y: 0, animated: false });
+          // The room below the story goes away with the full view.
+          size.current.spacer = 0;
+        }
         setFull(focused);
       },
       focused ? FULL_MS : UNFOCUS_MS + 60,
@@ -774,7 +784,7 @@ function StoryViewImpl({
     if (!focused || !onFocusControls) return;
     onFocusControls({
       progress,
-      seek: (f) => scroll.current?.scrollTo({ y: f * Math.max(0, size.current.content - size.current.view), animated: false }),
+      seek: (f) => scroll.current?.scrollTo({ y: f * articleRange(), animated: false }),
     });
     return () => onFocusControls(null);
   }, [focused, onFocusControls, progress]);
@@ -871,11 +881,32 @@ function StoryViewImpl({
           accessible={!focused}
         >
           <RevealInput.Provider value={revealInput}>
-            <Body item={item} article={article} loading={loading} all={full} reader={focused} nextLabel={nextLabel} onTap={tap} a={a} />
+            <Body
+              item={item}
+              article={article}
+              loading={loading}
+              all={full}
+              reader={focused}
+              nextLabel={nextLabel}
+              onTap={tap}
+              onFooterHeight={(h) => {
+                size.current.footer = h;
+                measure();
+              }}
+              a={a}
+            />
           </RevealInput.Provider>
         </Pressable>
         {/* Room to scroll the end clear of the actions. */}
-        {full ? <View style={{ height: 200 + bottomSpace }} /> : null}
+        {full ? (
+          <View
+            style={{ height: 200 + bottomSpace }}
+            onLayout={(e) => {
+              size.current.spacer = e.nativeEvent.layout.height;
+              measure();
+            }}
+          />
+        ) : null}
       </Animated.ScrollView>
       <Fade shown={!focused} />
       {story.kind === 'show' && story.url ? (
@@ -981,16 +1012,15 @@ const styles = themed((C: Palette) =>
     quoteText: { fontFamily: FONT, color: C.body, fontSize: 15.5, lineHeight: 23 },
     railFloat: { position: 'absolute', right: 0, width: RAIL_W, alignItems: 'center' },
     rail: { alignItems: 'center', gap: 22 },
-    railApart: { marginTop: 14, minHeight: 32, justifyContent: 'center' },
-    feedBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-    feedIcon: { position: 'absolute' },
+    // Sized like the other rail buttons (36 pt icons, same column width).
+    feedBtn: { minWidth: 56, height: 36, alignItems: 'center', justifyContent: 'center' },
     railBtn: { alignItems: 'center', minWidth: 56 },
     // A soft halo in the page color keeps icons readable where text runs under them.
     railShadow: { textShadowColor: C.page, textShadowRadius: 8, textShadowOffset: { width: 0, height: 0 } },
     railText: { fontFamily: FONT, color: C.text, fontSize: 13.5, fontWeight: '700', marginTop: 3, textShadowColor: C.page, textShadowRadius: 6, textShadowOffset: { width: 0, height: 0 } },
     lead: { width: '100%', borderRadius: 8, backgroundColor: C.well },
     // Clear of the action column, which floats over the bottom right.
-    footer: { gap: 10, marginTop: 8 },
+    footer: { gap: 10, marginTop: FOOTER_MARGIN },
     endSource: { fontFamily: FONT, color: C.faint, fontSize: 13 },
     // "End of Post": an orange rule with the words in the middle.
     endRule: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, marginBottom: 4 },

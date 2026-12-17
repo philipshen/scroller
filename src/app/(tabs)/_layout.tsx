@@ -1,5 +1,5 @@
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAB_BAR_IOS, TabBarContext } from '../../components/TabBar';
@@ -13,16 +13,19 @@ import { FONT, useTheme } from '../../theme';
 export default function TabsLayout() {
   const C = useTheme();
   const insets = useSafeAreaInsets();
+  const [hidden, setHidden] = useState(false);
   // The iOS bar floats over the screen; Android's takes its own space.
   const ios = Platform.OS === 'ios';
   const space = ios ? TAB_BAR_IOS + insets.bottom : 0;
-  // The system bar stays put while a story is focused; a progress bar sits just above it.
-  const bar = useMemo(() => ({ setHidden: () => {}, space }), [space]);
+  // While a story is focused, the system bar hides and a small capsule of the
+  // same tabs takes its place, under the story's progress bar (FocusBar).
+  const bar = useMemo(() => ({ setHidden: ios ? setHidden : () => {}, space }), [ios, space]);
   const page = { backgroundColor: C.page };
   return (
     <TabBarContext.Provider value={bar}>
       <NativeTabs
         tintColor={C.accent}
+        hidden={hidden}
         minimizeBehavior="never"
         labelStyle={{ fontFamily: FONT }}
         backgroundColor={C.page}

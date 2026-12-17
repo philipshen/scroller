@@ -9,7 +9,7 @@ import { hn } from '../lib/hnClient';
 import type { Story } from '../reco/types';
 import { useStore } from '../state/store';
 import { useThread } from '../state/useThread';
-import { avatarColor, compact, DARK as C, FONT, themed, timeAgo, useTheme } from '../theme';
+import { compact, DARK as C, FONT, themed, timeAgo, useTheme } from '../theme';
 import { HtmlText } from './HtmlText';
 import { RevealInput } from './storyScroll';
 import { toast } from './Toast';
@@ -100,21 +100,12 @@ type Ctx = {
 };
 const CommentCtx = createContext<Ctx | null>(null);
 
-function Avatar({ name, size }: { name: string | null; size: number }) {
-  return (
-    <View style={[s.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: name ? avatarColor(name) : '#ccc' }]}>
-      <Text style={[s.avatarText, { fontSize: size * 0.45 }]}>{(name ?? '?').slice(0, 1).toUpperCase()}</Text>
-    </View>
-  );
-}
-
 function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null; small?: boolean }) {
   const ctx = useContext(CommentCtx)!;
   const { p } = ctx;
   const voted = ctx.voted.has(c.id);
   return (
     <View style={s.row}>
-      <Avatar name={c.author} size={small ? 26 : 36} />
       <View style={{ flex: 1, gap: 3 }}>
         <View style={s.authorRow}>
           <Text style={[s.author, { color: p.dim }]}>{c.author ?? '[deleted]'}</Text>
@@ -508,7 +499,6 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
               </View>
             ) : null}
             <View style={s.inputRow}>
-              <Avatar name={account.user} size={30} />
               <TextInput
                 value={text}
                 onChangeText={setText}
@@ -719,8 +709,9 @@ const s = StyleSheet.create({
   metaText: { fontFamily: FONT, fontSize: 12 },
   metaAction: { fontFamily: FONT, fontSize: 12, fontWeight: '600' },
   vote: { paddingTop: 16, paddingLeft: 4, alignItems: 'center' },
-  replies: { paddingLeft: 46, paddingTop: 12, gap: 14 },
-  moreRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 46, paddingTop: 10 },
+  // Replies: indented behind a thin line, as on HN (no pictures: HN has none).
+  replies: { marginLeft: 4, paddingLeft: 12, marginTop: 12, gap: 14, borderLeftWidth: 2, borderLeftColor: 'rgba(127,127,127,0.25)' },
+  moreRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 4, paddingTop: 10 },
   moreLine: { width: 24, height: StyleSheet.hairlineWidth },
   more: { fontFamily: FONT, fontSize: 12.5, fontWeight: '600' },
   composer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingHorizontal: 14, gap: 6 },

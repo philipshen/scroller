@@ -59,7 +59,7 @@ export default function LoginScreen() {
           <>
             <Text style={s.h1}>{user}</Text>
             <Text style={s.p}>{karma !== null ? `${karma.toLocaleString()} karma · ` : ''}Logged in to Hacker News.</Text>
-            <Text style={s.p}>Upvotes (▲), saves (🔖 = HN favorites), comment upvotes, and replies go to your real HN account.</Text>
+            <Text style={s.p}>Upvotes (♥), comment upvotes, comments, and replies go to your real HN account. Saves stay on this phone.</Text>
             <Button
               kind="danger"
               label="Log out"
@@ -76,8 +76,8 @@ export default function LoginScreen() {
             <Text style={s.h1}>{why === 'upvote' ? 'Upvote on Hacker News' : why === 'save' ? 'Save to Hacker News' : 'Log in to Hacker News'}</Text>
             <Text style={s.p}>
               {why
-                ? `Log in, and this ${why === 'upvote' ? 'upvote' : 'save'} goes to your HN account. So do your upvotes, saves, and comments after it.`
-                : 'Make upvotes, saves, and comments real. Without an account they stay on this device and only teach the recommender.'}
+                ? `Log in, and this ${why === 'upvote' ? 'upvote' : 'save'} goes to your HN account. So do your upvotes and comments after it.`
+                : 'Make upvotes and comments real. Without an account, upvotes stay on this device and only teach the recommender.'}
             </Text>
             <View style={{ gap: 10 }}>
               <TextInput

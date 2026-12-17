@@ -66,11 +66,9 @@ export function useStoryActions(did: (id: string, t: SignalType) => boolean = ()
       const on = !store.saved[s.id];
       did(s.id, 'save');
       store.toggleSave(s);
+      // A save stays on the phone (Bookmarks & likes), and goes to Readwise when it is connected.
+      // It never asks for an HN login and never touches HN favorites.
       if (on) toReadwise(s);
-      const acct = store.account;
-      if (acct) hn.fave(acct, s.id, on).catch(hnFailed(on ? 'favorite' : 'unfavorite'));
-      // With Readwise connected, a save already does something real: don't interrupt with a login.
-      else if (on && !store.readwise) askLogin('save', (a) => hn.fave(a, s.id, true).then(() => toast('Saved to your HN favorites.'), hnFailed('favorite')));
     },
     share(s: Story) {
       const url = s.url ?? hnItemUrl(s.id);

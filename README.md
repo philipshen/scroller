@@ -1,7 +1,7 @@
 # Scroller
 
 **Scroller for Hacker News** (App Store name; "Scroller" under the icon). Hacker News as a news feed you read in place: big titles, the article itself inline
-(reader view), native comment sheets, real HN upvotes/favorites/comments, and a small
+(reader view), native comment sheets, real HN upvotes and comments, saves on the phone, and a small
 on-device recommender you can see and control. An Expo app for iOS and Android.
 
 **Zero backend.** There is no server. The phone talks straight to Hacker News, the sites
@@ -132,7 +132,8 @@ Every story has the same layout, on the card and open alike: the title at the to
 line, the first image, then the text. At the end: an orange "End of Post" rule, a "Next post" button, then the
 comments. Open, the whole comment section follows right there (`InlineComments`: 15 top-level comments at a time,
 replies folded, upvotes); "Add a comment" and Reply open a text box in place (the keyboard pushes the story up), or
-the HN login when you are not logged in. HN does not publish comment scores, so comments show none. On a card, a
+the HN login when you are not logged in. HN does not publish comment scores, so comments show none. Like HN, comments have no pictures: the name, the text,
+and replies indented behind a thin line. On a card, a
 short preview. Plain-text links in titles, posts, comments, and articles are real links (`lib/linkify`); links to HN
 discussions open in the app (`lib/openLink`, `/story/[id]` fetches any HN item). Social posts (X, Bluesky, Mastodon;
 `lib/social.ts`) have no headline: the author and the post
@@ -140,14 +141,15 @@ take the title's place. Show HN posts get a large "Open project" button floating
 YouTube" button open the video in its app when the phone has it (`openVideo`), as do video links in text. The meta line under a title reads "site · 4 min read · #3 on HN" (the front-page place in orange, when it has one; no posted time). On focus the bottom fade wipes away top to bottom (300 ms). Images keep their own shape (never cropped; very tall ones show whole in a 0.6-ratio box); SVGs, icons, avatars, and logos are left out, small images keep their own size. In an open story, tap an image to see it full screen (`ImageViewer`): drag it away in any direction to dismiss, pinch to zoom (iOS).
 
 Tap a story to focus it: the same view starts scrolling in place (nothing is swapped or re-mounted, so images never
-reload), and it stops fading out at the bottom. Only the "Next post" button moves on. A progress bar
-(`FocusBar`) appears just above the tab bar, like Instagram; drag it to scrub through the story. The system tab bar
-stays put. It renders the rest of
+reload), and it stops fading out at the bottom. Only the "Next post" button moves on. On iOS the tab
+bar shrinks to a small glass capsule of the same tabs (icons only; `FocusBar`), with a progress bar just above it,
+like Instagram; drag it to scrub. The bar measures the article only (it is full at the article's end, before Next post
+and the comments). On Android, whose system tab bar stays, only the progress bar shows. It renders the rest of
 the article a moment later, so the tap feels instant. Tap again, or swipe down from the top, to unfocus: it scrolls back
 to the top. Focus it again and it glides back to where you left off. The actions (heart = upvote, comments, save,
 share) are one fixed column on the right, like Instagram Reels; they stay put while stories swipe past. Below them,
-apart, one more button: refresh (back to the top with fresh stories, the same as pulling down at the top) while
-browsing, and a down arrow (the next post) while a story is focused; the icons swap with a spin.
+one more button: an arrow that points up while browsing (back to the top with fresh stories, the same as pulling
+down at the top) and turns to point down while a story is focused (the next post).
 
 Every button gives a light haptic tick (`components/Pressable`, used everywhere instead of React Native's).
 

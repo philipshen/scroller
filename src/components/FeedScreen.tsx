@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   BackHandler,
   FlatList,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -21,7 +22,7 @@ import { useFeed } from '../state/useFeed';
 import { COLUMN, FONT, themed, useTheme, type Palette } from '../theme';
 import { CommentsView } from './CommentsSheet';
 import { prefetchStories } from '../lib/precache';
-import { FocusBar } from './FocusBar';
+import { FocusBar, type TabRoute } from './FocusBar';
 import { Rail, RAIL_BOTTOM, RAIL_W, StoryView, type FocusControls, type PageActions } from './StoryPage';
 import { useTabBar } from './TabBar';
 import { Button } from './ui';
@@ -133,6 +134,13 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
 
   // Never leave the tab bar hidden behind us.
   useEffect(() => () => tabBar.setHidden(false), [tabBar]);
+
+  /** A tab in the focus capsule: close the story, then go there. */
+  const switchTab = (route: TabRoute) => {
+    closeStory();
+    if (route === (mode === 'forYou' ? '/' : `/${mode}`)) return;
+    router.navigate(route);
+  };
 
   /** Back to the top of the feed, then load fresh stories (same as pulling down at the top). */
   const refresh = () => {
@@ -276,7 +284,15 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
           </View>
 
           {open && controls && !wide ? (
-            <FocusBar progress={controls.progress} lift={barSpace} onSeek={controls.seek} />
+            <FocusBar
+              mode={mode}
+              progress={controls.progress}
+              space={Platform.OS === 'ios' ? barSpace : 0}
+              lift={barSpace}
+              bottomInset={insets.bottom}
+              onSeek={controls.seek}
+              onTab={switchTab}
+            />
           ) : null}
 
           {railStory ? (
