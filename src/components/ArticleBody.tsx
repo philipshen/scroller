@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, type ReactElement } from 'react';
+import { createContext, memo, useContext, useRef, type ComponentRef, type ReactElement } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { Pressable } from './Pressable';
 import type { ABlock, ASpan } from '../lib/articleTypes';
@@ -41,9 +41,10 @@ function Spans({ spans }: { spans: ASpan[] }) {
  * (icons) are left out; small ones (avatars) keep their own size instead of
  * being blown up to the full width.
  */
-export function AutoImage({ uri, ratio: given, radius = 6, onPress }: { uri: string; ratio?: number; radius?: number; onPress?: () => void }) {
+export function AutoImage({ uri, ratio: given, radius = 6, zoomable = false }: { uri: string; ratio?: number; radius?: number; zoomable?: boolean }) {
   const C = useTheme();
   const { size, failed, fail } = useImageSize(uri);
+  const ref = useRef<ComponentRef<typeof Image>>(null);
   if (failed || (size && (size.w < TINY || size.h < TINY))) return null;
   // The picture's own shape: never cropped. Very tall ones get a shorter box and show whole inside it.
   const real = size ? size.w / size.h : (given ?? 16 / 9);
@@ -51,6 +52,7 @@ export function AutoImage({ uri, ratio: given, radius = 6, onPress }: { uri: str
   const small = size && size.w < SMALL;
   const img = (
     <Image
+      ref={ref}
       source={{ uri }}
       style={[
         { aspectRatio: ratio, borderRadius: radius, backgroundColor: C.well },
@@ -62,10 +64,21 @@ export function AutoImage({ uri, ratio: given, radius = 6, onPress }: { uri: str
   );
   // Always the same wrapper, only switched on or off: swapping it would remount the image (it flashed on focus).
   return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'imagebutton' : undefined} accessibilityLabel="Show the image full screen">
+    <Pressable
+      onPress={() => zoomFrom(ref.current, uri)}
+      disabled={!zoomable}
+      accessibilityRole={zoomable ? 'imagebutton' : undefined}
+      accessibilityLabel="Show the image full screen"
+    >
       {img}
     </Pressable>
   );
+}
+
+/** Open the full-screen viewer, growing out of where the picture sits on screen. */
+function zoomFrom(image: ComponentRef<typeof Image> | null, uri: string) {
+  if (!image) return viewImage(uri);
+  image.measureInWindow((x, y, w, h) => viewImage(uri, w > 0 ? { x, y, w, h } : null));
 }
 
 /**
@@ -74,12 +87,14 @@ export function AutoImage({ uri, ratio: given, radius = 6, onPress }: { uri: str
  * to fill the space (a logo, an avatar). `height` holds its place until the
  * real size is known.
  */
-export function LeadImage({ uri, height, style, onPress }: { uri: string; height: number; style?: object; onPress?: () => void }) {
+export function LeadImage({ uri, height, style, zoomable = false }: { uri: string; height: number; style?: object; zoomable?: boolean }) {
   const { size, failed, fail } = useImageSize(uri);
+  const ref = useRef<ComponentRef<typeof Image>>(null);
   if (failed || (size && size.w < SMALL)) return null;
   const real = size ? size.w / size.h : null;
   const img = (
     <Image
+      ref={ref}
       source={{ uri }}
       style={[style, real ? { height: undefined, aspectRatio: Math.max(TALLEST, real) } : { height }]}
       resizeMode={real && real < TALLEST ? 'contain' : 'cover'}
@@ -87,7 +102,12 @@ export function LeadImage({ uri, height, style, onPress }: { uri: string; height
     />
   );
   return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'imagebutton' : undefined} accessibilityLabel="Show the image full screen">
+    <Pressable
+      onPress={() => zoomFrom(ref.current, uri)}
+      disabled={!zoomable}
+      accessibilityRole={zoomable ? 'imagebutton' : undefined}
+      accessibilityLabel="Show the image full screen"
+    >
       {img}
     </Pressable>
   );
@@ -104,14 +124,17 @@ export const ArticleBody = memo(function ArticleBody({
   blocks,
   skipImage,
   links = true,
+  zoomImages = false,
   marks,
   onLongPressBlock,
   onPressText,
 }: {
   blocks: ABlock[];
   skipImage?: string | null;
-  /** false on feed cards: a tap anywhere opens the story */
+  /** Links open when tapped (orange; on cards too) */
   links?: boolean;
+  /** The story is open: a tap on a picture shows it full screen (on a card it opens the story) */
+  zoomImages?: boolean;
   /** Highlighted blocks, by index (a marker background; a pencil when there is a note) */
   marks?: Map<number, { note?: string }>;
   /** Long-press on a paragraph (options: highlight, note, copy, share) */
@@ -203,7 +226,7 @@ export const ArticleBody = memo(function ArticleBody({
             if (i === skipIndex) return null;
             return (
               <View key={i} style={{ gap: 6 }}>
-                <AutoImage uri={b.src} ratio={b.ratio} onPress={links ? () => viewImage(b.src) : undefined} />
+                <AutoImage uri={b.src} ratio={b.ratio} zoomable={zoomImages} />
                 {b.caption ? <Text style={st.caption}>{b.caption}</Text> : null}
               </View>
             );

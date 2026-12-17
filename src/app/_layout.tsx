@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useEffect, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 import { MenuHost } from '../components/ActionMenu';
@@ -120,10 +121,13 @@ export default function RootLayout() {
     pruneStorage();
   }, []);
   return (
-    <StoreProvider>
-      <ThemeProvider>
-        <Screens />
-      </ThemeProvider>
-    </StoreProvider>
+    // Gestures (the image viewer) need a root view around the app.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <StoreProvider>
+        <ThemeProvider>
+          <Screens />
+        </ThemeProvider>
+      </StoreProvider>
+    </GestureHandlerRootView>
   );
 }

@@ -30,7 +30,6 @@ import { useStore } from '../state/store';
 import { avatarColor, compact, FONT, themed, timeAgo, useTheme, type Palette } from '../theme';
 import { router } from 'expo-router';
 import { ArticleBody, AutoImage, LeadImage } from './ArticleBody';
-import { viewImage } from './ImageViewer';
 import { InlineComments } from './CommentsSheet';
 import { RevealInput } from './storyScroll';
 import { HtmlText } from './HtmlText';
@@ -292,7 +291,20 @@ function profileOf(post: Extract<ArticleResult, { kind: 'post' }>): string {
 }
 
 /** A social post: the author where the title goes, then the words, big. */
-function PostContent({ item, post, links, a }: { item: FeedItem; post: Extract<ArticleResult, { kind: 'post' }>; links: boolean; a: PageActions }) {
+function PostContent({
+  item,
+  post,
+  links,
+  zoomImages,
+  a,
+}: {
+  item: FeedItem;
+  post: Extract<ArticleResult, { kind: 'post' }>;
+  links: boolean;
+  /** The story is open: pictures open full screen */
+  zoomImages: boolean;
+  a: PageActions;
+}) {
   const C = useTheme();
   const s = useStyles();
   const [avatarOk, setAvatarOk] = useState(true);
@@ -329,7 +341,7 @@ function PostContent({ item, post, links, a }: { item: FeedItem; post: Extract<A
         </Text>
       ) : null}
       {post.images.slice(0, 4).map((im) => (
-        <AutoImage key={im.src} uri={im.src} ratio={im.ratio} radius={10} onPress={links ? () => viewImage(im.src) : undefined} />
+        <AutoImage key={im.src} uri={im.src} ratio={im.ratio} radius={10} zoomable={zoomImages} />
       ))}
       {post.quote ? (
         <View style={s.quote}>
@@ -459,7 +471,7 @@ function Body({
   if (article?.kind === 'post')
     return (
       <>
-        <PostContent item={item} post={article} links a={a} />
+        <PostContent item={item} post={article} links zoomImages={reader} a={a} />
         {footer}
       </>
     );
@@ -470,12 +482,14 @@ function Body({
     const lead = leadOf(article);
     rest = (
       <>
-        {lead ? <LeadImage uri={lead} height={leadH} style={s.lead} onPress={reader ? () => viewImage(lead) : undefined} /> : null}
+        {lead ? <LeadImage uri={lead} height={leadH} style={s.lead} zoomable={reader} /> : null}
         <ArticleBody
           blocks={all ? article.blocks : article.blocks.slice(0, CARD_BLOCKS)}
           skipImage={lead ?? undefined}
           // Links work on a card too: a tap on a link opens it; a tap on the text focuses the story.
           links
+          // Pictures: on a card a tap opens the story; open, it shows the picture full screen.
+          zoomImages={reader}
           marks={marks}
         />
       </>
@@ -501,7 +515,7 @@ function Body({
     rest = (
       <>
         {article.kind === 'page' && article.leadImage ? (
-          <LeadImage uri={article.leadImage} height={leadH} style={s.lead} onPress={reader ? () => viewImage(article.leadImage!) : undefined} />
+          <LeadImage uri={article.leadImage} height={leadH} style={s.lead} zoomable={reader} />
         ) : null}
         {article.kind === 'page' && article.excerpt ? (
           <Text style={s.excerpt} numberOfLines={6}>
