@@ -12,7 +12,9 @@
   "submit": {
     "production": {
       "ios": {
-        "appName": "Scroller for Hacker News"
+        "appName": "Scroller for Hacker News",
+        "ascAppId": "6848755211",
+        "appleTeamId": "2HN3MWMRX2"
       }
     }
   }
