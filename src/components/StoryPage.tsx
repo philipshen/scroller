@@ -21,14 +21,12 @@ import {
 import { Pressable } from './Pressable';
 import { useArticle } from '../lib/article';
 import type { ABlock, ArticleResult } from '../lib/articleTypes';
-import { htmlToPlain } from '../lib/html';
 import { paywallSiteFor } from '../lib/paywall';
 import { linkParts } from '../lib/linkify';
 import { openLink, openVideo } from '../lib/openLink';
 import { reportStory } from '../lib/readerReport';
 import type { FeedItem, Story } from '../reco/types';
 import { useHighlights } from '../state/useHighlights';
-import { useThread } from '../state/useThread';
 import { avatarColor, compact, FONT, themed, timeAgo, useTheme, type Palette } from '../theme';
 import { router } from 'expo-router';
 import { ArticleBody, AutoImage, LeadImage } from './ArticleBody';
@@ -361,26 +359,17 @@ function Skeleton() {
 function StoryFooter({
   item,
   article,
-  n,
-  nextLabel,
-  full,
   onHeight,
   a,
 }: {
   item: FeedItem;
   article: ArticleResult | null;
-  n: number;
-  nextLabel: string;
-  full: boolean;
   /** Its height, with its top margin (the part of the page that is not the article) */
   onHeight?: (h: number) => void;
   a: PageActions;
 }) {
   const { story } = item;
-  const C = useTheme();
   const s = useStyles();
-  const { thread } = useThread(story.id, story.comments > 0 && !full);
-  const top = full ? [] : (thread?.comments ?? []).filter((c) => c.html).slice(0, n);
   const source =
     article?.kind === 'article'
       ? [article.byline ? `By ${article.byline}` : null, article.siteName ?? story.domain, `${article.minutes} min read`].filter(Boolean).join(' · ')
@@ -389,36 +378,13 @@ function StoryFooter({
   return (
     <View style={s.footer} onLayout={onHeight ? (e) => onHeight(e.nativeEvent.layout.height + FOOTER_MARGIN) : undefined}>
       {source ? <Text style={s.endSource}>{source}</Text> : null}
+      {/* The end of the article: an orange rule with the comment count, then the comments. */}
       <View style={s.endRule} accessibilityRole="header">
         <View style={s.endLine} />
-        <Text style={s.endLabel}>End of Post</Text>
+        <Text style={s.endLabel}>{story.comments ? `${compact(story.comments)} ${story.comments === 1 ? 'comment' : 'comments'}` : 'No comments yet'}</Text>
         <View style={s.endLine} />
       </View>
-      <Pressable style={s.endBtn} onPress={a.onNext}>
-        <Text style={s.endBtnText}>{nextLabel}</Text>
-        <Ionicons name="arrow-down" size={16} color={C.text} />
-      </Pressable>
-      {full ? (
-        <InlineComments story={story} />
-      ) : (
-        // On a card: a short preview; tapping opens the comments sheet.
-        <View style={s.preview}>
-          {top.map((c) => (
-            <Pressable key={c.id} onPress={a.onComments} style={s.discComment}>
-              <Text style={s.commentHead}>{c.author}</Text>
-              <Text style={s.commentText} numberOfLines={3}>
-                {htmlToPlain(c.html!)}
-              </Text>
-            </Pressable>
-          ))}
-          <Pressable style={s.endBtn} onPress={a.onComments}>
-            <Ionicons name="chatbubble-outline" size={16} color={C.text} />
-            <Text style={s.endBtnText} numberOfLines={1}>
-              {story.comments ? `${compact(story.comments)} ${story.comments === 1 ? 'comment' : 'comments'}` : 'Comment'}
-            </Text>
-          </Pressable>
-        </View>
-      )}
+      <InlineComments story={story} />
       {story.url ? (
         <Text
           style={s.report}
@@ -443,7 +409,6 @@ function Body({
   loading,
   all,
   reader,
-  nextLabel = 'Next post',
   onTap,
   onFooterHeight,
   a,
@@ -453,7 +418,6 @@ function Body({
   loading: boolean;
   all: boolean;
   reader: boolean;
-  nextLabel?: string;
   /** A tap on the text (focused: unfocus) */
   onTap?: () => void;
   /** The end of the story (Next post, comments) changed height: it is left out of the progress bar */
@@ -471,19 +435,19 @@ function Body({
   // (a card shows all of a short story, so its footer too).
   const complete = all || (article?.kind === 'article' ? article.blocks.length <= CARD_BLOCKS : !loading);
   const footer = complete ? (
-    <StoryFooter item={item} article={article} n={reader ? 3 : 2} nextLabel={nextLabel} full={reader && all} onHeight={onFooterHeight} a={a} />
+    <StoryFooter item={item} article={article} onHeight={onFooterHeight} a={a} />
   ) : null;
 
   if (article?.kind === 'post')
     return (
       <>
-        <PostContent item={item} post={article} links={reader} a={a} />
+        <PostContent item={item} post={article} links a={a} />
         {footer}
       </>
     );
 
   let rest: ReactNode;
-  if (story.text) rest = <HtmlText html={story.text} color={C.body} linkColor={C.link} quoteColor={C.faint} fontSize={17} links={reader} />;
+  if (story.text) rest = <HtmlText html={story.text} color={C.body} linkColor={C.link} quoteColor={C.faint} fontSize={17} links />;
   else if (article?.kind === 'article') {
     const lead = leadOf(article);
     rest = (
@@ -492,7 +456,8 @@ function Body({
         <ArticleBody
           blocks={all ? article.blocks : article.blocks.slice(0, CARD_BLOCKS)}
           skipImage={lead ?? undefined}
-          links={reader}
+          // Links work on a card too: a tap on a link opens it; a tap on the text focuses the story.
+          links
           marks={hl.marks}
           // Focused only: long-press a paragraph for highlight, note, copy, share.
           onLongPressBlock={reader ? hl.onLongPressBlock : undefined}
@@ -503,9 +468,8 @@ function Body({
   } else if (article?.kind === 'video')
     rest = (
       <>
-        {/* Videos play in their own app (YouTube, Vimeo), never embedded: tap the picture when the story is open. */}
+        {/* Videos play in their own app (YouTube, Vimeo), never embedded: tap the picture, on a card or open. */}
         <Pressable
-          disabled={!reader}
           onPress={() => openVideo(article.url)}
           style={s.videoWrap}
           accessibilityRole="button"
@@ -536,7 +500,7 @@ function Body({
 
   return (
     <>
-      <Head item={item} article={article} links={reader} a={a} />
+      <Head item={item} article={article} links a={a} />
       {rest}
       {footer}
     </>
@@ -691,7 +655,6 @@ function StoryViewImpl({
   onOffset,
   onFocusControls,
   tapToClose = true,
-  nextLabel = 'Next post',
   rail = false,
   liked,
   saved,
@@ -711,8 +674,6 @@ function StoryViewImpl({
   onFocusControls?: (c: FocusControls | null) => void;
   /** A tap on the focused story closes it (the feed); off on its own screen */
   tapToClose?: boolean;
-  /** Text of the next button in the footer */
-  nextLabel?: string;
   /** Draw the actions here (a story on its own screen; the feed draws its own) */
   rail?: boolean;
   /** Extra room at the very end (a home indicator, say) */
@@ -887,7 +848,6 @@ function StoryViewImpl({
               loading={loading}
               all={full}
               reader={focused}
-              nextLabel={nextLabel}
               onTap={tap}
               onFooterHeight={(h) => {
                 size.current.footer = h;
@@ -1023,7 +983,8 @@ const styles = themed((C: Palette) =>
     footer: { gap: 10, marginTop: FOOTER_MARGIN },
     endSource: { fontFamily: FONT, color: C.faint, fontSize: 13 },
     // "End of Post": an orange rule with the words in the middle.
-    endRule: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, marginBottom: 4 },
+    // Equal room above and below: 28 pt each side (with the footer's 10 pt gap).
+    endRule: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 18 },
     endLine: { flex: 1, height: StyleSheet.hairlineWidth * 2, backgroundColor: C.accent },
     endLabel: { fontFamily: FONT, color: C.accent, fontSize: 12.5, letterSpacing: 0.6, textTransform: 'uppercase' },
     preview: { gap: 10 },

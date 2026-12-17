@@ -129,21 +129,21 @@ components read the current one with `useTheme()` and build styles per palette w
 
 There is no header: one story fills the screen from the status bar to the tab bar, and nothing of the next one shows.
 Every story has the same layout, on the card and open alike: the title at the top (same place, same font), the source
-line, the first image, then the text. At the end: an orange "End of Post" rule, a "Next post" button, then the
-comments. Open, the whole comment section follows right there (`InlineComments`: 15 top-level comments at a time,
+line, the first image, then the text. At the end: an orange rule with the comment count ("12 comments"), then the
+whole comment section, on the card and open alike (`InlineComments`: 15 top-level comments at a time,
 replies folded, upvotes); "Add a comment" and Reply open a text box in place (the keyboard pushes the story up), or
-the HN login when you are not logged in. HN does not publish comment scores, so comments show none. Like HN, comments have no pictures: the name, the text,
-and replies indented behind a thin line. On a card, a
-short preview. Plain-text links in titles, posts, comments, and articles are real links (`lib/linkify`); links to HN
+the HN login when you are not logged in. The next post is the down arrow in the action column. Links, buttons, and a
+video's picture work on a card too; a tap anywhere else on a card opens the story. HN does not publish comment scores, so comments show none. Like HN, comments have no pictures: the name, the text,
+and replies indented behind a thin line. Plain-text links in titles, posts, comments, and articles are real links (`lib/linkify`); links to HN
 discussions open in the app (`lib/openLink`, `/story/[id]` fetches any HN item). Social posts (X, Bluesky, Mastodon;
 `lib/social.ts`) have no headline: the author and the post
 take the title's place. Show HN posts get a large "Open project" button floating at the bottom, above the tab bar (in-app browser). Posts on X get a "View on X" button in the same place, in X blue; it opens the X app (`twitter://status?id=`) when the phone has it, else x.com. PDFs and arXiv papers get "View PDF" there. Videos (YouTube, Vimeo) are never embedded: their picture and a "Watch on
 YouTube" button open the video in its app when the phone has it (`openVideo`), as do video links in text. The meta line under a title reads "site · 4 min read · #3 on HN" (the front-page place in orange, when it has one; no posted time). On focus the bottom fade wipes away top to bottom (300 ms). Images keep their own shape (never cropped; very tall ones show whole in a 0.6-ratio box); SVGs, icons, avatars, and logos are left out, small images keep their own size. In an open story, tap an image to see it full screen (`ImageViewer`): drag it away in any direction to dismiss, pinch to zoom (iOS).
 
 Tap a story to focus it: the same view starts scrolling in place (nothing is swapped or re-mounted, so images never
-reload), and it stops fading out at the bottom. Only the "Next post" button moves on. On iOS the tab
+reload), and it stops fading out at the bottom. Only the down arrow in the action column moves on. On iOS the tab
 bar shrinks to a small glass capsule of the same tabs (icons only; `FocusBar`), with a progress bar just above it,
-like Instagram; drag it to scrub. The bar measures the article only (it is full at the article's end, before Next post
+like Instagram; drag it to scrub. The bar measures the article only (it is full at the article's end, before the comment count
 and the comments). On Android, whose system tab bar stays, only the progress bar shows. It renders the rest of
 the article a moment later, so the tap feels instant. Tap again, or swipe down from the top, to unfocus: it scrolls back
 to the top. Focus it again and it glides back to where you left off. The actions (heart = upvote, comments, save,

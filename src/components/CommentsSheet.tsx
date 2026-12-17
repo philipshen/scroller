@@ -588,14 +588,10 @@ export function InlineComments({ story, inset = 0 }: { story: Story; inset?: num
     () => withLocal((thread?.comments ?? []).filter((c) => c.html || c.children.length), posted, story.id),
     [thread, posted, story.id],
   );
-  const total = Math.max(story.comments, list.length) + posted.length;
 
   return (
     <CommentCtx.Provider value={ctx}>
       <View style={{ gap: 4 }}>
-        <Text style={[s.inlineTitle, { color: p.text, paddingHorizontal: inset }]}>
-          {total ? `${compact(total)} ${total === 1 ? 'comment' : 'comments'}` : 'Comments'}
-        </Text>
         {writing === story.id ? (
           <View style={{ paddingHorizontal: inset }}>{box(story.id, 'Add a comment…')}</View>
         ) : (
@@ -605,7 +601,7 @@ export function InlineComments({ story, inset = 0 }: { story: Story; inset?: num
           </Pressable>
         )}
         {story.comments === 0 && !posted.length ? (
-          <Text style={[s.metaText, { color: p.dim, paddingHorizontal: inset, paddingVertical: 12 }]}>No comments yet. Start the discussion.</Text>
+          <Text style={[s.metaText, { color: p.dim, paddingHorizontal: inset, paddingVertical: 12 }]}>Start the discussion.</Text>
         ) : error ? (
           <Text style={[s.more, { color: p.dim, paddingHorizontal: inset, paddingVertical: 12 }]} onPress={retry}>
             Could not load comments. Try again

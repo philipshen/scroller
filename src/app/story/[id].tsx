@@ -68,7 +68,6 @@ export default function StoryScreen() {
         focused
         // The screen header already clears the status bar.
         bottomSpace={insets.bottom}
-        nextLabel="Back"
         tapToClose={false}
         rail
         onUpvote={() => act.upvote(story)}
