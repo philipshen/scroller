@@ -57,6 +57,7 @@ function Screens() {
             contentStyle: { backgroundColor: C.page },
           }}
         />
+        <Stack.Screen name="thread/[id]" options={{ ...modal, title: 'Thread' }} />
         <Stack.Screen
           name="about"
           options={{

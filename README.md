@@ -133,8 +133,9 @@ line, the first image, then the text. At the end: an orange rule with the commen
 whole comment section, on the card and open alike (`InlineComments`: 15 top-level comments at a time,
 replies folded, upvotes); "Add a comment" and Reply open a text box in place (the keyboard pushes the story up), or
 the HN login when you are not logged in. The next post is the down arrow in the action column. Links, buttons, and a
-video's picture work on a card too; a tap anywhere else on a card opens the story. HN does not publish comment scores, so comments show none. Like HN, comments have no pictures: the name, the text,
-and replies indented behind a thin line. Plain-text links in titles, posts, comments, and articles are real links (`lib/linkify`); links to HN
+video's picture work on a card too; a tap anywhere else on a card opens the story. HN does not publish comment scores, so comments show none. Like HN, comments have no pictures: the name and the text.
+Replies are a real tree: each level indented behind a thread line. Five levels down, "Continue this thread →" opens
+that comment and its replies on their own screen (`/thread/[id]`), nested from the top again. Plain-text links in titles, posts, comments, and articles are real links (`lib/linkify`); links to HN
 discussions open in the app (`lib/openLink`, `/story/[id]` fetches any HN item). Social posts (X, Bluesky, Mastodon;
 `lib/social.ts`) have no headline: the author and the post
 take the title's place. Show HN posts get a large "Open project" button floating at the bottom, above the tab bar (in-app browser). Posts on X get a "View on X" button in the same place, in X blue; it opens the X app (`twitter://status?id=`) when the phone has it, else x.com. PDFs and arXiv papers get "View PDF" there. Videos (YouTube, Vimeo) are never embedded: their picture and a "Watch on

@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable, tapFeedback } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Comment } from '../lib/hn';
 import { hn } from '../lib/hnClient';
+import { rememberStory } from '../lib/storyCache';
 import type { Story } from '../reco/types';
 import { useStore } from '../state/store';
 import { useThread } from '../state/useThread';
@@ -44,20 +45,6 @@ const paletteFor = themed(
   }),
 );
 
-type Flat = { c: Comment; replyTo: string | null };
-
-/** TikTok-style: all replies of a top comment in one flat list, in thread order. */
-function flattenReplies(root: Comment): Flat[] {
-  const out: Flat[] = [];
-  const walk = (parent: Comment, depth: number) => {
-    for (const child of parent.children) {
-      out.push({ c: child, replyTo: depth > 1 ? parent.author : null });
-      walk(child, depth + 1);
-    }
-  };
-  walk(root, 1);
-  return out;
-}
 
 /** Put comments you just posted into the tree (HN's search index lags a minute). */
 function withLocal(list: Comment[], posted: { parent: string; c: Comment }[], storyId: string): Comment[] {
@@ -89,6 +76,8 @@ function withLocal(list: Comment[], posted: { parent: string; c: Comment }[], st
 
 type Ctx = {
   op: string;
+  /** The story these comments are on (for "Continue this thread") */
+  storyId: string;
   p: Palette;
   voted: ReadonlySet<string>;
   local: ReadonlySet<string>;
@@ -144,31 +133,65 @@ function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null
   );
 }
 
-const TopComment = memo(function TopComment({ c, inset = 16 }: { c: Comment; inset?: number }) {
+/** Replies shown nested this deep; deeper ones open in their own screen ("Continue this thread"). */
+const MAX_DEPTH = 5;
+
+const hasLocal = (c: Comment, local: ReadonlySet<string>): boolean => local.has(c.id) || c.children.some((k) => hasLocal(k, local));
+
+/** A comment and its replies, nested: each level indented behind a thread line. */
+function CommentNode({ c, depth }: { c: Comment; depth: number }) {
   const ctx = useContext(CommentCtx)!;
   const { p } = ctx;
-  const replies = useMemo(() => flattenReplies(c), [c]);
-  const [shown, setShown] = useState(0);
+  const deeper = c.children.length > 0 && depth + 1 >= MAX_DEPTH;
+  return (
+    <View style={s.node}>
+      <CommentBody c={c} replyTo={null} small />
+      {deeper ? (
+        <Text
+          style={[s.continue, { color: C.accent }]}
+          onPress={() => {
+            tapFeedback();
+            router.push({ pathname: '/thread/[id]', params: { id: c.id, story: ctx.storyId } });
+          }}
+        >
+          Continue this thread ({compact(c.descendants)} more) →
+        </Text>
+      ) : c.children.length ? (
+        <View style={[s.replies, { borderLeftColor: p.line }]}>
+          {c.children.map((k) => (
+            <CommentNode key={k.id} c={k} depth={depth + 1} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * A top-level comment. Its replies stay folded until you ask; then they show
+ * as a nested tree (a few at first, more on request).
+ */
+const TopComment = memo(function TopComment({ c, inset = 16, open = false }: { c: Comment; inset?: number; open?: boolean }) {
+  const ctx = useContext(CommentCtx)!;
+  const { p } = ctx;
+  const kids = c.children;
+  const [shown, setShown] = useState(open ? kids.length : 0);
   // Always show replies you just posted.
-  let lastLocal = -1;
-  replies.forEach((r, i) => {
-    if (ctx.local.has(r.c.id)) lastLocal = i;
-  });
-  const visible = Math.max(shown, lastLocal + 1);
+  const visible = kids.some((k) => hasLocal(k, ctx.local)) ? kids.length : shown;
   return (
     <View style={{ paddingHorizontal: inset, paddingVertical: 10 }}>
       <CommentBody c={c} replyTo={null} />
       {visible > 0 ? (
-        <View style={s.replies}>
-          {replies.slice(0, visible).map((r) => (
-            <CommentBody key={r.c.id} c={r.c} replyTo={r.replyTo} small />
+        <View style={[s.replies, { borderLeftColor: p.line }]}>
+          {kids.slice(0, visible).map((k) => (
+            <CommentNode key={k.id} c={k} depth={1} />
           ))}
         </View>
       ) : null}
-      {replies.length > 0 ? (
+      {kids.length > 0 ? (
         <View style={s.moreRow}>
           <View style={[s.moreLine, { backgroundColor: p.dim }]} />
-          {visible < replies.length ? (
+          {visible < kids.length ? (
             <Text
               style={[s.more, { color: p.dim }]}
               onPress={() => {
@@ -177,15 +200,20 @@ const TopComment = memo(function TopComment({ c, inset = 16 }: { c: Comment; ins
                 setShown(visible + (visible === 0 ? 3 : 10));
               }}
             >
-              {visible === 0 ? `View ${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : `View ${replies.length - visible} more`}{' '}
+              {visible === 0
+                ? `View ${compact(c.descendants)} ${c.descendants === 1 ? 'reply' : 'replies'}`
+                : `View ${kids.length - visible} more ${kids.length - visible === 1 ? 'reply' : 'replies'}`}{' '}
               <Ionicons name="chevron-down" size={12} />
             </Text>
           ) : null}
           {visible > 0 ? (
-            <Text style={[s.more, { color: p.dim }]} onPress={() => {
+            <Text
+              style={[s.more, { color: p.dim }]}
+              onPress={() => {
                 tapFeedback();
                 setShown(0);
-              }}>
+              }}
+            >
               Hide <Ionicons name="chevron-up" size={12} />
             </Text>
           ) : null}
@@ -329,6 +357,7 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
   const ctx = useMemo<Ctx>(
     () => ({
       op: shown?.author ?? '',
+      storyId: shown?.id ?? '',
       p,
       voted,
       local: new Set(posted.map((x) => x.c.id)),
@@ -525,6 +554,57 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
   );
 }
 
+/**
+ * One comment and everything under it, on its own screen ("Continue this
+ * thread"): the same nesting, starting again at this comment. Reply opens the
+ * comments sheet with its reply box ready.
+ */
+export function ThreadView({ story, commentId }: { story: Story; commentId: string }) {
+  const p = paletteFor(useTheme());
+  const insets = useSafeAreaInsets();
+  const { thread, error, retry } = useThread(story.id, true);
+  const root = thread ? findComment(thread.comments, commentId) : null;
+  const { voted, vote } = useCommentVotes(story, () => {}, () => router.push('/login'));
+  const ctx = useMemo<Ctx>(
+    () => ({
+      op: story.author,
+      storyId: story.id,
+      p,
+      voted,
+      local: EMPTY,
+      onEngage: () => {},
+      onReply: (c) => {
+        rememberStory(story);
+        router.push({ pathname: '/comments/[id]', params: { id: story.id, reply: c.id } });
+      },
+      onVote: vote,
+    }),
+    // vote only uses the values listed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [story, voted, p],
+  );
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: p.bg }} contentContainerStyle={{ paddingVertical: 12, paddingBottom: insets.bottom + 30 }}>
+      <Text style={[s.threadOf, { color: p.dim }]} numberOfLines={2}>
+        In “{story.title}”
+      </Text>
+      {root ? (
+        <CommentCtx.Provider value={ctx}>
+          <TopComment c={root} open />
+        </CommentCtx.Provider>
+      ) : error ? (
+        <Text style={[s.more, { color: p.dim, padding: 16 }]} onPress={retry}>
+          Could not load the thread. Try again
+        </Text>
+      ) : thread ? (
+        <Text style={[s.metaText, { color: p.dim, padding: 16 }]}>This comment is gone.</Text>
+      ) : (
+        <ActivityIndicator color={p.dim} style={{ paddingVertical: 24 }} />
+      )}
+    </ScrollView>
+  );
+}
+
 /** Top-level comments shown at a time in a story's own comments. */
 const PAGE = 15;
 
@@ -572,6 +652,7 @@ export function InlineComments({ story, inset = 0 }: { story: Story; inset?: num
   const ctx = useMemo<Ctx>(
     () => ({
       op: story.author,
+      storyId: story.id,
       p,
       voted,
       local: new Set(posted.map((x) => x.c.id)),
@@ -705,8 +786,11 @@ const s = StyleSheet.create({
   metaText: { fontFamily: FONT, fontSize: 12 },
   metaAction: { fontFamily: FONT, fontSize: 12, fontWeight: '600' },
   vote: { paddingTop: 16, paddingLeft: 4, alignItems: 'center' },
-  // Replies: indented behind a thin line, as on HN (no pictures: HN has none).
-  replies: { marginLeft: 4, paddingLeft: 12, marginTop: 12, gap: 14, borderLeftWidth: 2, borderLeftColor: 'rgba(127,127,127,0.25)' },
+  // Replies: indented behind a thin line per level, as on HN (no pictures: HN has none).
+  replies: { marginLeft: 2, paddingLeft: 10, marginTop: 12, gap: 14, borderLeftWidth: 2 },
+  node: { gap: 0 },
+  continue: { fontFamily: FONT, fontSize: 13, marginTop: 8 },
+  threadOf: { fontFamily: FONT, fontSize: 13, paddingHorizontal: 16, paddingBottom: 4 },
   moreRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 4, paddingTop: 10 },
   moreLine: { width: 24, height: StyleSheet.hairlineWidth },
   more: { fontFamily: FONT, fontSize: 12.5, fontWeight: '600' },
