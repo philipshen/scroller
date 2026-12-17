@@ -60,12 +60,11 @@ export function AutoImage({ uri, ratio: given, radius = 6, onPress }: { uri: str
       onError={fail}
     />
   );
-  return onPress ? (
-    <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel="Show the image full screen">
+  // Always the same wrapper, only switched on or off: swapping it would remount the image (it flashed on focus).
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'imagebutton' : undefined} accessibilityLabel="Show the image full screen">
       {img}
     </Pressable>
-  ) : (
-    img
   );
 }
 
@@ -87,12 +86,10 @@ export function LeadImage({ uri, height, style, onPress }: { uri: string; height
       onError={fail}
     />
   );
-  return onPress ? (
-    <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel="Show the image full screen">
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'imagebutton' : undefined} accessibilityLabel="Show the image full screen">
       {img}
     </Pressable>
-  ) : (
-    img
   );
 }
 

@@ -27,6 +27,9 @@ type Pool = { key: string; stories: Story[]; at: number };
  * `mode` is the tab: For You (the recommender), or HN's own Top / New order.
  * Every tab shares one `seen` list, so a story never shows twice anywhere.
  */
+/** The "how to open a story" tip went out this session (it is also recorded in the store's tips). */
+let openHintShown = false;
+
 export function useFeed(mode: FeedMode) {
   const store = useStore();
   const { hydrated, model, seen } = store;
@@ -149,14 +152,21 @@ export function useFeed(mode: FeedMode) {
   }, [current]);
 
 
-  // Tutorial: until the user has opened a story once, say how (each launch, after a moment).
+  // Tutorial: say once, ever, how to open a story. All three feed tabs run this
+  // hook, so the first one to get there takes it (openHintShown) and records it.
   const hasItems = items.length > 0;
-  const knowsOpen = store.tips.includes('open');
+  const knowsOpen = store.tips.includes('open') || store.tips.includes('open-hint');
+  const { markTip } = store;
   useEffect(() => {
-    if (!hasItems || knowsOpen) return;
-    const t = setTimeout(() => tip('Tap a story to read it. Swipe up for the next one.'), 1200);
+    if (!hasItems || knowsOpen || openHintShown) return;
+    const t = setTimeout(() => {
+      if (openHintShown) return;
+      openHintShown = true;
+      markTip('open-hint');
+      tip('Tap a story to read it. Swipe up for the next one.');
+    }, 1200);
     return () => clearTimeout(t);
-  }, [hasItems, knowsOpen]);
+  }, [hasItems, knowsOpen, markTip]);
 
   const setActive = (i: number) => {
     setActiveIndex(i);
