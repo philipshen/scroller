@@ -18,7 +18,10 @@ export function useReadwiseSync() {
     };
   }, []);
 
-  const pending = Object.values(store.saved).filter((s) => !store.readwiseDocs[s.id]);
+  // Saves and likes both go to Reader (a story in both is sent once).
+  const pending = [...new Map([...Object.values(store.liked), ...Object.values(store.saved)].map((s) => [s.id, s])).values()].filter(
+    (s) => !store.readwiseDocs[s.id],
+  );
   /** Highlights made before Readwise was connected (or that failed to send). */
   const pendingHighlights = Object.values(store.highlights).flatMap((g) => g.items.filter((h) => !h.rw).map((h) => ({ g, h })));
 

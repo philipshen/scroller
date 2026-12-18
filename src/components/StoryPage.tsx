@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -25,6 +25,7 @@ import { paywallSiteFor } from '../lib/paywall';
 import { linkParts } from '../lib/linkify';
 import { openLink, openVideo } from '../lib/openLink';
 import { reportStory } from '../lib/readerReport';
+import { tapsHeld } from '../lib/tapHold';
 import type { FeedItem, Story } from '../reco/types';
 import { useStore } from '../state/store';
 import { avatarColor, compact, FONT, themed, timeAgo, useTheme, type Palette } from '../theme';
@@ -644,8 +645,9 @@ const SWAP_MS = 280;
 const FOOTER_MARGIN = 8;
 
 /**
- * One arrow below Share. Browsing: it points up (back to the top of the feed,
- * with new stories). A story focused: it turns to point down (the next post).
+ * One button below Share. Browsing: a double arrow up (all the way back to the
+ * top of the feed, with new stories). A story focused: it turns into one arrow
+ * down (the next post).
  */
 function FeedButton({ focused, refreshing, onRefresh, onNext }: FeedButtonProps) {
   const C = useTheme();
@@ -664,8 +666,14 @@ function FeedButton({ focused, refreshing, onRefresh, onNext }: FeedButtonProps)
       style={({ pressed }) => [s.feedBtn, pressed && { transform: [{ scale: 0.86 }] }]}
       accessibilityLabel={focused ? 'Next post' : 'Back to the top, with new stories'}
     >
+      {/* Browsing: a double arrow up (all the way to the top). Focused: it turns into one arrow down. */}
       <Animated.View style={{ transform: [{ rotate: t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
-        <Ionicons name="arrow-up" size={36} color={C.text} style={s.railShadow} />
+        <Animated.View style={{ opacity: t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }) }}>
+          <MaterialCommunityIcons name="chevron-double-up" size={40} color={C.text} style={s.railShadow} />
+        </Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', opacity: t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }) }]}>
+          <Ionicons name="arrow-up" size={36} color={C.text} style={s.railShadow} />
+        </Animated.View>
       </Animated.View>
     </Pressable>
   );
@@ -793,6 +801,8 @@ function StoryViewImpl({
   }, [focused]);
 
   const tap = () => {
+    // The tap that closed the share sheet (see tapHold).
+    if (tapsHeld()) return;
     if (focused) {
       if (!tapToClose) return;
       haptic(false);

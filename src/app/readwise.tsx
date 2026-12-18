@@ -42,17 +42,17 @@ export default function ReadwiseScreen() {
         <Text style={s.h1}>Readwise Reader</Text>
         {store.readwise ? (
           <>
-            <Text style={s.p}>Connected. Each story you save also goes to Reader&apos;s Later list, tagged hacker-news, with a link to the HN discussion.</Text>
+            <Text style={s.p}>Connected. Each story you save or like also goes to Reader&apos;s Later list, tagged hacker-news, with a link to the HN discussion.</Text>
             {sync.progress ? (
               <Text style={s.p}>
                 Sending {sync.progress.done + 1} of {sync.progress.total}…
               </Text>
             ) : sync.pending > 0 ? (
-              <Button label={`Send ${sync.pending} saved ${sync.pending === 1 ? 'story' : 'stories'} now`} onPress={sync.start} />
+              <Button label={`Send ${sync.pending} ${sync.pending === 1 ? 'story' : 'stories'} now`} onPress={sync.start} />
             ) : (
-              <Text style={s.small}>All your saved stories are in Reader.</Text>
+              <Text style={s.small}>All your saves and likes are in Reader.</Text>
             )}
-            <Text style={s.small}>Removing a save here does not delete it from Reader, so your highlights stay safe.</Text>
+            <Text style={s.small}>Removing a save or a like here does not delete it from Reader, so your highlights stay safe.</Text>
             <Button
               kind="danger"
               label="Disconnect Readwise"
@@ -64,7 +64,7 @@ export default function ReadwiseScreen() {
           </>
         ) : (
           <>
-            <Text style={s.p}>Send the stories you save here to Readwise Reader, to read and highlight later.</Text>
+            <Text style={s.p}>Send the stories you save or like here to Readwise Reader, to read and highlight later.</Text>
             <Text style={s.link} onPress={() => WebBrowser.openBrowserAsync(READWISE_TOKEN_URL)}>
               1. Copy your access token from readwise.io/access_token ↗
             </Text>

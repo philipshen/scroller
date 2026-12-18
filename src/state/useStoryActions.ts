@@ -3,6 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { Share } from 'react-native';
 import { toast } from '../components/Toast';
 import { setAfterLogin } from '../lib/afterLogin';
+import { holdTaps } from '../lib/tapHold';
 import { hnItemUrl } from '../lib/hn';
 import { hn, type Account } from '../lib/hnClient';
 import { readwise } from '../lib/readwise';
@@ -41,16 +42,17 @@ export function useStoryActions(did: (id: string, t: SignalType) => boolean = ()
     router.push({ pathname: '/login', params: { why } });
   };
 
-  const toReadwise = (s: Story) => {
+  /** A save or a like also goes to Readwise Reader, when it is connected (once per story). */
+  const toReadwise = (s: Story, what: 'Saved' | 'Liked') => {
     const token = store.readwise;
     if (!token || store.readwiseDocs[s.id]) return;
     readwise
       .save(token, s)
       .then((doc) => {
         store.markReadwise(s.id, doc);
-        toast('Saved, and sent to Readwise.');
+        toast(`${what}, and sent to Readwise.`);
       })
-      .catch((e: Error) => toast(`Saved here, but not in Readwise: ${e.message}`));
+      .catch((e: Error) => toast(`${what} here, but not in Readwise: ${e.message}`));
   };
 
   return {
@@ -58,6 +60,7 @@ export function useStoryActions(did: (id: string, t: SignalType) => boolean = ()
       const on = !store.liked[s.id];
       did(s.id, 'like');
       store.toggleLike(s);
+      if (on) toReadwise(s, 'Liked');
       const acct = store.account;
       if (acct) hn.vote(acct, s.id, s.id, on).catch(hnFailed(on ? 'upvote' : 'unvote'));
       else if (on) askLogin('upvote', (a) => hn.vote(a, s.id, s.id, true).then(() => toast('Upvoted on Hacker News.'), hnFailed('upvote')));
@@ -66,13 +69,19 @@ export function useStoryActions(did: (id: string, t: SignalType) => boolean = ()
       const on = !store.saved[s.id];
       did(s.id, 'save');
       store.toggleSave(s);
-      // A save stays on the phone (Saves & likes), and goes to Readwise when it is connected.
+      if (on)
+        toast([
+          'Saved on your device. You can view your saves in ',
+          { link: 'Profile', onPress: () => router.push({ pathname: '/library', params: { filter: 'both' } }) },
+        ]);
+      // A save stays on the phone (Saves & likes), and goes to Readwise when it is connected (likes too, see upvote).
       // It never asks for an HN login and never touches HN favorites.
-      if (on) toReadwise(s);
+      if (on) toReadwise(s, 'Saved');
     },
     share(s: Story) {
       const url = s.url ?? hnItemUrl(s.id);
-      Share.share({ message: `${s.title}\n${url}`, url }).catch(() => {});
+      // The tap that dismisses the share sheet must not reach the story below it.
+      holdTaps(Share.share({ message: `${s.title}\n${url}`, url }).catch(() => {}));
     },
     open(s: Story) {
       if (did(s.id, 'open')) store.signal(s, 'open');

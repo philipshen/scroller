@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
   FlatList,
   Platform,
@@ -147,6 +148,26 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
     closeStory();
     list.current?.scrollToOffset({ offset: 0, animated: true });
     feed.refresh();
+  };
+
+  /** The double arrow. The first time, it says what it does (and asks) first. */
+  const refreshFromButton = () => {
+    if (store.tips.includes('refresh-button')) return refresh();
+    Alert.alert(
+      'Back to the top',
+      "This button scrolls all the way to the top and refreshes your feed. Posts you've read will not appear in the updated feed.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Refresh',
+          isPreferred: true,
+          onPress: () => {
+            store.markTip('refresh-button');
+            refresh();
+          },
+        },
+      ],
+    );
   };
 
   const openComments = useCallback(
@@ -305,7 +326,7 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
                 feed={{
                   focused: !!open,
                   refreshing: feed.refreshing,
-                  onRefresh: refresh,
+                  onRefresh: refreshFromButton,
                   onNext: () => (open ? closeStory(true) : goTo(feed.active + 1)),
                 }}
               />

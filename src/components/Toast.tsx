@@ -4,7 +4,9 @@ import { Pressable } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONT, themed, useTheme, type Palette } from '../theme';
 
-type Msg = { id: number; text: string; action?: { label: string; onPress: () => void }; ms: number };
+/** Toast text: plain, or parts where a part can be a tappable word (a link). */
+export type ToastText = string | (string | { link: string; onPress: () => void })[];
+type Msg = { id: number; text: ToastText; action?: { label: string; onPress: () => void }; ms: number };
 let listeners: ((m: Msg) => void)[] = [];
 let n = 0;
 
@@ -12,7 +14,7 @@ let n = 0;
  * Show a short message at the bottom of the screen. Only the newest host
  * shows it, so a host inside an open sheet or modal wins over the root one.
  */
-export function toast(text: string, action?: Msg['action'], ms = 3800) {
+export function toast(text: ToastText, action?: Msg['action'], ms = 3800) {
   listeners[listeners.length - 1]?.({ id: ++n, text, action, ms });
 }
 
@@ -46,7 +48,27 @@ export function ToastHost({ bottom = 0, right = 0 }: { bottom?: number; right?: 
   return (
     <View pointerEvents="box-none" style={[s.wrap, { bottom: insets.bottom + 6 + bottom, paddingRight: 16 + right }]}>
       <View style={s.toast}>
-        <Text style={s.text}>{msg.text}</Text>
+        <Text style={s.text}>
+          {typeof msg.text === 'string'
+            ? msg.text
+            : msg.text.map((part, i) =>
+                typeof part === 'string' ? (
+                  part
+                ) : (
+                  <Text
+                    key={i}
+                    style={s.link}
+                    accessibilityRole="link"
+                    onPress={() => {
+                      part.onPress();
+                      setMsg(null);
+                    }}
+                  >
+                    {part.link}
+                  </Text>
+                ),
+              )}
+        </Text>
         {msg.action ? (
           <Pressable
             onPress={() => {
@@ -80,5 +102,6 @@ const styles = themed((C: Palette) =>
   },
   text: { fontFamily: FONT, color: '#f2f2f2', fontSize: 14, flexShrink: 1 },
   action: { fontFamily: FONT, color: C.accent, fontSize: 14, fontWeight: '700' },
+  link: { fontFamily: FONT, color: C.accent, fontWeight: '600' },
 }),
 );

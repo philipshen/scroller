@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
-import { FlatList, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Image, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toast } from './Toast';
@@ -128,13 +128,14 @@ export function Library({ initialFilter = 'both' }: { initialFilter?: Filter }) 
           </Pressable>
         ) : null}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
+      {/* A wrapping row, not a horizontal scroll view: that kept a fixed height and cut the pills off with larger text sizes. */}
+      <View style={s.filters}>
         {FILTERS.map((f) => (
           <Pressable key={f.key} onPress={() => setFilter(f.key)} style={[s.filter, filter === f.key && s.filterOn]}>
             <Text style={[s.filterText, filter === f.key && s.filterTextOn]}>{f.label}</Text>
           </Pressable>
         ))}
-      </ScrollView>
+      </View>
       {filter === 'saved' ? (
         <Pressable style={s.rw} onPress={() => router.push('/readwise')}>
           <Ionicons name="library-outline" size={22} color={store.readwise ? C.accent : C.dim} />
@@ -234,7 +235,7 @@ const styles = themed((C: Palette) =>
     column: { flex: 1, width: '100%', maxWidth: COLUMN, backgroundColor: C.page },
     search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.surface2, borderRadius: 11, paddingHorizontal: 11, height: 40 },
     searchInput: { flex: 1, fontFamily: FONT, color: C.text, fontSize: 15, paddingVertical: 0, height: 40, outlineStyle: 'none' } as object,
-    filters: { gap: 8 },
+    filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     filter: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: C.surface2 },
     filterOn: { backgroundColor: C.text },
     filterText: { fontFamily: FONT, color: C.dim, fontSize: 13.5 },

@@ -1,5 +1,6 @@
 import { domainOf } from '../reco/features.ts';
 import type { Story, StoryKind } from '../reco/types.ts';
+import { fetchWithin } from './net.ts';
 
 const ALGOLIA = 'https://hn.algolia.com/api/v1';
 const FIREBASE = 'https://hacker-news.firebaseio.com/v0';
@@ -40,8 +41,10 @@ function toStory(hit: AlgoliaHit): Story | null {
   };
 }
 
-async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, { signal });
+async function getJson<T>(url: string, signal?: AbortSignal, timeoutMs = 20_000): Promise<T> {
+  // A time limit: a request that stalls (a weak connection, a slow API) fails
+  // instead of leaving a spinner up for good.
+  const res = await fetchWithin(url, { signal, timeoutMs });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   return res.json() as Promise<T>;
 }
@@ -177,7 +180,7 @@ type AlgoliaItem = {
 };
 
 function buildComment(item: AlgoliaItem): Comment | null {
-  const children = item.children
+  const children = (item.children ?? [])
     .map(buildComment)
     .filter((c): c is Comment => c !== null)
     .sort((a, b) => a.time - b.time);
@@ -186,7 +189,27 @@ function buildComment(item: AlgoliaItem): Comment | null {
   return { id: String(item.id), author: item.author, time: item.created_at_i, html: item.text, children, descendants };
 }
 
-const threadCache = new Map<string, Promise<Thread>>();
+/** Threads already fetched (or on the way), with when they were fetched. */
+const threadCache = new Map<string, { at: number; p: Promise<Thread> }>();
+/** A thread is fetched again after this long, so new comments show up. */
+const THREAD_TTL_MS = 3 * 60_000;
+
+async function loadThread(storyId: string): Promise<Thread> {
+  const [item, fb] = await Promise.all([
+    // Algolia can be slow under load: one more try before giving up.
+    getJson<AlgoliaItem>(`${ALGOLIA}/items/${storyId}`, undefined, 15_000).catch(() =>
+      getJson<AlgoliaItem>(`${ALGOLIA}/items/${storyId}`, undefined, 20_000),
+    ),
+    getJson<{ kids?: number[] } | null>(`${FIREBASE}/item/${storyId}.json`, undefined, 10_000).catch(() => null),
+  ]);
+  const rank = new Map((fb?.kids ?? []).map((id, i) => [String(id), i]));
+  const comments = (item.children ?? [])
+    .map(buildComment)
+    .filter((c): c is Comment => c !== null)
+    .sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.time - b.time);
+  const total = comments.reduce((n, c) => n + 1 + c.descendants, 0);
+  return { storyId, comments, total };
+}
 
 /**
  * Full comment tree in one Algolia call. Algolia does not keep HN's ranking,
@@ -194,22 +217,14 @@ const threadCache = new Map<string, Promise<Thread>>();
  */
 export function fetchThread(storyId: string): Promise<Thread> {
   const hit = threadCache.get(storyId);
-  if (hit) return hit;
-  const p = (async () => {
-    const [item, fb] = await Promise.all([
-      getJson<AlgoliaItem>(`${ALGOLIA}/items/${storyId}`),
-      getJson<{ kids?: number[] } | null>(`${FIREBASE}/item/${storyId}.json`).catch(() => null),
-    ]);
-    const rank = new Map((fb?.kids ?? []).map((id, i) => [String(id), i]));
-    const comments = item.children
-      .map(buildComment)
-      .filter((c): c is Comment => c !== null)
-      .sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.time - b.time);
-    const total = comments.reduce((n, c) => n + 1 + c.descendants, 0);
-    return { storyId, comments, total };
-  })();
-  threadCache.set(storyId, p);
-  p.catch(() => threadCache.delete(storyId));
+  if (hit && Date.now() - hit.at < THREAD_TTL_MS) return hit.p;
+  const p = loadThread(storyId);
+  const entry = { at: Date.now(), p };
+  threadCache.set(storyId, entry);
+  // A failure is not kept: "Try again" fetches anew.
+  p.catch(() => {
+    if (threadCache.get(storyId) === entry) threadCache.delete(storyId);
+  });
   return p;
 }
 
