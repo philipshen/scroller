@@ -7,7 +7,7 @@ import { FONT, themed, useTheme, type Palette } from '../theme';
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /** A rounded group of rows (iOS Settings style), with an optional small heading (capitals unless `caps` is false). */
-export function Group({ title, caps = true, children }: { title?: string; caps?: boolean; children: ReactNode }) {
+export function Group({ title, caps = true, children }: { title?: ReactNode; caps?: boolean; children: ReactNode }) {
   const s = styles(useTheme());
   return (
     <View style={{ gap: 8 }}>

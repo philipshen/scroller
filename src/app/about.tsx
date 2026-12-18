@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { Ionicons } from '@expo/vector-icons';
 import { Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Group, Note, Row } from '../components/ListRows';
@@ -38,7 +39,7 @@ export default function AboutScreen() {
           <Text style={s.version}>for Hacker News{version ? ` · Version ${version}` : ''}</Text>
         </View>
 
-        <Group title="Vibe coded with ❤️ by Phil" caps={false}>
+        <Group title={<>Vibe coded with <Ionicons name="heart" size={13} color="#FF3B30" /> by Phil</>} caps={false}>
           <Note title="Fully private">
             There is literally no backend. The app gets everything straight from Hacker News, and integrations (like Readwise) run entirely on this phone.
             Your history, likes, saves, and highlights are stored on the phone, and deleted when you delete the app.
