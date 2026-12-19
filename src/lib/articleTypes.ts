@@ -27,8 +27,6 @@ export type ArticleResult =
       blocks: ABlock[];
       /** The site has a paywall (see lib/paywall) */
       paywall?: Paywall;
-      /** A second read in a browser view, with the user's own logins, got clearly more than the first */
-      fullOnPhone?: boolean;
       /** The PDF this came from (a PDF, or an arXiv paper): the "View PDF" button opens it */
       pdfUrl?: string;
     }

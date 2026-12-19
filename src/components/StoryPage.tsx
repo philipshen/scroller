@@ -21,7 +21,9 @@ import {
 import { Pressable } from './Pressable';
 import { useArticle } from '../lib/article';
 import type { ABlock, ArticleResult } from '../lib/articleTypes';
-import { paywallSiteFor } from '../lib/paywall';
+import { paywallFromDomain, siteOf } from '../lib/paywall';
+import type { Source } from '../lib/sources';
+import { SourceNotice } from './SourceNotice';
 import { linkParts } from '../lib/linkify';
 import { openLink, openVideo } from '../lib/openLink';
 import { reportStory } from '../lib/readerReport';
@@ -129,40 +131,6 @@ function Favicon({ domain }: { domain: string | null }) {
 }
 
 /**
- * A note under the title when the story is behind a paywall and the app got
- * only part of it (see lib/paywall). On the phone, "Sign in" opens the site in
- * the app; its login then reaches the hidden reader, and the story reloads.
- * The app does not keep track of sign-ins: the note goes away when the phone
- * reads the whole article.
- */
-function PaywallNotice({ story, article, a }: { story: Story; article: ArticleResult | null; a: PageActions }) {
-  const C = useTheme();
-  const s = useStyles();
-  if (!story.url || !article || (article.kind !== 'article' && article.kind !== 'page') || !article.paywall) return null;
-  const site = paywallSiteFor(story.url);
-  if (!site) return null;
-  if (article.kind === 'article' && article.fullOnPhone) return null;
-  const short = article.kind === 'page' || article.words < 500;
-  // A site known for a paywall that still sent the whole article: nothing to warn about.
-  if (article.paywall === 'likely' && !short) return null;
-  const text =
-    article.paywall === 'metered' ? `${site} limits free articles. You may see only the start.` : `${site} has a paywall. You may see only the start of this article.`;
-  return (
-    <View style={s.paywall}>
-      <Ionicons name="lock-closed" size={16} color={C.accent} />
-      <Text style={s.paywallText}>{text}</Text>
-      <Pressable
-        onPress={() => router.push({ pathname: '/signin', params: { site } })}
-        style={({ pressed }) => [s.paywallBtn, pressed && { opacity: 0.7 }]}
-        hitSlop={6}
-      >
-        <Text style={s.paywallBtnText}>Sign in</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-/**
  * The author's (or site's) home page, in a native half sheet.
  * HN text posts go to the poster's HN profile.
  */
@@ -185,14 +153,14 @@ function Head({
   article,
   links,
   interactive,
-  a,
+  notice,
 }: {
   item: FeedItem;
   article: ArticleResult | null;
   links: boolean;
   /** The story is open: the site name opens its home page (on a card, a tap there opens the story) */
   interactive: boolean;
-  a: PageActions;
+  notice: ReactNode;
 }) {
   const { story } = item;
   const s = useStyles();
@@ -223,7 +191,7 @@ function Head({
           </Text>
         </Pressable>
       </View>
-      <PaywallNotice story={story} article={article} a={a} />
+      {notice}
     </View>
   );
 }
@@ -434,6 +402,8 @@ function StoryFooter({
  */
 function Body({
   item,
+  display,
+  notice,
   article,
   loading,
   all,
@@ -443,6 +413,8 @@ function Body({
   a,
 }: {
   item: FeedItem;
+  display: FeedItem;
+  notice: ReactNode;
   article: ArticleResult | null;
   loading: boolean;
   all: boolean;
@@ -453,7 +425,7 @@ function Body({
   onFooterHeight?: (h: number) => void;
   a: PageActions;
 }) {
-  const { story } = item;
+  const { story } = display;
   // Paragraphs you highlighted earlier keep their marker (there is no long-press menu any more).
   const highlights = useStore().highlights[story.id]?.items;
   const marks = useMemo(() => new Map((highlights ?? []).map((h) => [h.block, h])), [highlights]);
@@ -472,7 +444,8 @@ function Body({
   if (article?.kind === 'post')
     return (
       <>
-        <PostContent item={item} post={article} links zoomImages={reader} a={a} />
+        {notice}
+        <PostContent item={display} post={article} links zoomImages={reader} a={a} />
         {footer}
       </>
     );
@@ -491,7 +464,7 @@ function Body({
           links
           // Pictures: on a card a tap opens the story; open, it shows the picture full screen.
           zoomImages={reader}
-          marks={marks}
+          marks={display === item ? marks : undefined}
         />
       </>
     );
@@ -525,7 +498,7 @@ function Body({
         ) : null}
         {article.kind === 'page' ? (
           // The reader could not show this page: an obvious button opens the original (on a card too).
-          <Pressable onPress={a.onOpen} style={({ pressed }) => [s.readOnSite, pressed && { opacity: 0.7 }]} accessibilityRole="link">
+          <Pressable onPress={article.paywall && story.url?.startsWith('https://') ? () => openHome(story.url!) : a.onOpen} style={({ pressed }) => [s.readOnSite, pressed && { opacity: 0.7 }]} accessibilityRole="link">
             <Ionicons name="open-outline" size={17} color={C.text} />
             <Text style={s.readOnSiteText} numberOfLines={1}>
               Read on {story.domain ?? 'the site'}
@@ -539,7 +512,7 @@ function Body({
 
   return (
     <>
-      <Head item={item} article={article} links interactive={reader} a={a} />
+      <Head item={display} article={article} links interactive={reader} notice={notice} />
       {rest}
       {footer}
     </>
@@ -727,7 +700,23 @@ function StoryViewImpl({
 }) {
   const { story } = item;
   const s = useStyles();
-  const { article, loading } = useArticle(story.id, story.url, load);
+  const [choice, setChoice] = useState<{ id: string; source: Source } | null>(null);
+  const selected = choice?.id === story.id ? choice.source : null;
+  const url = selected?.url ?? story.url;
+  const known = url ? paywallFromDomain(url) : null;
+  const key = selected ? 'source:' + selected.url : story.id;
+  const result = useArticle(key, url, load && (!known || focused || !!selected));
+  const { loading } = result;
+  const article: ArticleResult | null = result.article ?? (url && (known || (selected && result.error)) && !loading
+    ? { kind: 'page', reason: 'open-site', url, excerpt: null, frameable: false, leadImage: null } : null);
+  const wall = ((article?.kind === 'article' || article?.kind === 'page') && article.paywall) || known || null;
+  const display = selected ? {
+    ...item,
+    story: {
+      ...story, url, domain: siteOf(selected.url), text: null, hnRank: undefined,
+      title: (article?.kind === 'article' && article.title) || selected.title,
+    },
+  } : item;
   const scroll = useRef<ScrollViewInstance>(null);
   const lastY = useRef(0);
   const dragFromTop = useRef(false);
@@ -887,6 +876,15 @@ function StoryViewImpl({
           <RevealInput.Provider value={revealInput}>
             <Body
               item={item}
+              display={display}
+              notice={story.url && (wall || selected) ? (
+                <SourceNotice story={story} selected={selected} wall={wall} active={load} choose={(source) => {
+                  setChoice(source ? { id: story.id, source } : null);
+                  scroll.current?.scrollTo({ y: 0, animated: false });
+                  onOffset?.(0);
+                  if (!focused) a.onRead(true);
+                }} />
+              ) : null}
               article={article}
               loading={loading}
               all={full}
@@ -896,7 +894,7 @@ function StoryViewImpl({
                 size.current.footer = h;
                 measure();
               }}
-              a={a}
+              a={selected ? { ...a, onOpen: () => openLink(selected.url) } : a}
             />
           </RevealInput.Provider>
         </Pressable>
@@ -976,10 +974,6 @@ const styles = themed((C: Palette) =>
     head: { gap: 10 },
     title: { color: C.text, fontFamily: FONT, fontWeight: '700', fontSize: 23, lineHeight: 30, letterSpacing: -0.3 },
     kind: { color: C.accent },
-    paywall: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.surface, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: C.accent + '66', paddingHorizontal: 12, paddingVertical: 10 },
-    paywallText: { flex: 1, fontFamily: FONT, color: C.body, fontSize: 13.5, lineHeight: 19 },
-    paywallBtn: { backgroundColor: C.accent, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-    paywallBtnText: { fontFamily: FONT, color: C.onAccent, fontSize: 13, fontWeight: '700' },
     projectFloat: { position: 'absolute', left: 16, right: RAIL_W + 4, alignItems: 'flex-start' },
     project: {
       flexDirection: 'row',

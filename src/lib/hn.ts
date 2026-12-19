@@ -49,6 +49,8 @@ async function getJson<T>(url: string, signal?: AbortSignal, timeoutMs = 20_000)
   return res.json() as Promise<T>;
 }
 
+let lastPool: Story[] = [];
+
 /**
  * Every story posted in the last `windowHours` with at least `minPoints`.
  * Algolia caps a page at 1000 hits, so we ask for 12-hour slices in parallel.
@@ -84,7 +86,8 @@ export async function fetchPool(windowHours: number, minPoints: number, signal?:
       const r = rank.get(s.id);
       byId.set(s.id, r ? { ...s, hnRank: r } : s);
     }
-  return [...byId.values()];
+  lastPool = [...byId.values()];
+  return lastPool;
 }
 
 // ---------- Search ----------
@@ -230,4 +233,9 @@ export function fetchThread(storyId: string): Promise<Thread> {
 
 export function hnItemUrl(id: string) {
   return `https://news.ycombinator.com/item?id=${id}`;
+}
+
+/** Most recent feed snapshot. No extra network request for local source matching. */
+export function currentPool() {
+  return lastPool;
 }

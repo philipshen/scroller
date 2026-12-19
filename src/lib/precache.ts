@@ -12,6 +12,7 @@
  */
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
+import { paywallFromDomain } from './paywall';
 import { fetchPage } from './article';
 import { fetchPool } from './hn';
 import { arxivId, githubTarget } from './sites';
@@ -27,7 +28,7 @@ const INTERVAL_MINUTES = 60;
 
 /** Fetch one story's page ahead of time. Does nothing when it is already on the phone. */
 export async function precacheStory(id: string, url: string | null): Promise<void> {
-  if (!url || videoEmbed(url) || githubTarget(url) || arxivId(url)) return;
+  if (!url || paywallFromDomain(url) || videoEmbed(url) || githubTarget(url) || arxivId(url)) return;
   if ((await hasArticle(id)) || (await loadRaw(id))) return;
   const social = socialTarget(url);
   if (social) {

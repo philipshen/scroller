@@ -49,8 +49,6 @@ export function forgetArticlesOn(site: string) {
   listeners.forEach((fn) => fn());
 }
 
-const words = (r: ArticleResult | null) => (r?.kind === 'article' ? r.words : 0);
-
 // ---------- Fetching ----------
 
 const MAX_HTML_CHARS = 5_000_000;
@@ -203,39 +201,34 @@ async function read(storyId: string, url: string): Promise<ArticleResult> {
   return fromFetched(early && early.url === url ? { kind: 'html', page: early } : await fetchPage(url), url);
 }
 
-/**
- * Reader view for a story. Order:
- *  1. kept on the phone from before;
- *  2. the readers above (site readers, then the page's HTML);
- *  3. if that found no article (bot wall, JavaScript-only site), or the site
- *     has a paywall: the page loaded in a hidden browser view (DeviceReaderHost),
- *     with the user's own logins; the longer read wins;
- *  4. otherwise the "page" fallback (show the page in place / comments).
- */
+/** A known paid site gets a single, user-initiated visit with the phone's session.
+ * Never compare extraction lengths to decide whether a user has access. */
 export function fetchArticle(storyId: string, url: string): Promise<ArticleResult> {
   const hit = cache.get(storyId);
   if (hit) return hit;
   const p = (async (): Promise<ArticleResult> => {
-    const kept = await loadArticle(storyId);
-    if (kept) return kept;
-
-    let r = await read(storyId, url);
-    const paywall = r.kind === 'article' || r.kind === 'page' ? r.paywall : undefined;
-    if (paywall && r.kind === 'article') {
-      const mine = await readOnDevice(r.url || url);
-      if (mine?.kind === 'article' && words(mine) > words(r) * 1.2 + 100) r = { ...mine, paywall, fullOnPhone: true };
-    } else if (r.kind === 'page' && r.reason !== 'unsafe-url') {
+    // Alternative URLs can contain sensitive query strings. Keep them in memory only.
+    const temporary = storyId.startsWith('source:');
+    const known = paywallFromDomain(url);
+    const kept = temporary || known ? null : await loadArticle(storyId);
+    if (kept && !(kept.kind === 'article' && kept.paywall)) return kept;
+    let r = known ? (await readOnDevice(url) ?? page(url, 'publisher', true, { paywall: known })) : await read(storyId, url);
+    if (!known && r.kind === 'page' && !r.paywall && r.reason !== 'unsafe-url') {
       const local = await readOnDevice(url);
-      // Keep the paywall finding: the browser view may only have got the teaser.
-      if (local) r = paywall && local.kind === 'article' ? { ...local, paywall } : local;
-      else noteFailure({ id: storyId, url, reason: r.reason });
+      if (local) r = local;
+      else if (!temporary) noteFailure({ id: storyId, url, reason: r.reason });
     }
-    saveArticle(storyId, r);
+    // Let the publisher present restricted material and handle subscriber access.
+    if (r.kind === 'article' && (r.paywall === 'locked' || r.paywall === 'metered'))
+      r = page(url, 'publisher', true, { paywall: r.paywall });
+    if (!temporary && !known && !(r.kind === 'article' && r.paywall)) saveArticle(storyId, r);
     return r;
   })();
   cache.set(storyId, p);
   urls.set(storyId, url);
-  p.then((r) => done.set(storyId, r)).catch(() => cache.delete(storyId));
+  p.then((r) => {
+    if (cache.get(storyId) === p) done.set(storyId, r);
+  }).catch(() => { if (cache.get(storyId) === p) cache.delete(storyId); });
   return p;
 }
 
