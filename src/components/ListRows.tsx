@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps, ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { FONT, themed, useTheme, type Palette } from '../theme';
 
@@ -28,6 +28,7 @@ export function Row({
   detail,
   onPress,
   external = false,
+  toggle,
   last = false,
 }: {
   icon: IconName | ReactNode;
@@ -36,6 +37,8 @@ export function Row({
   detail?: string;
   onPress: () => void;
   external?: boolean;
+  /** A setting: on or off, with a switch instead of the chevron */
+  toggle?: boolean;
   last?: boolean;
 }) {
   const C = useTheme();
@@ -44,7 +47,8 @@ export function Row({
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [s.row, pressed && { backgroundColor: C.surface2 }]}
-      accessibilityRole={external ? 'link' : 'button'}
+      accessibilityRole={toggle !== undefined ? 'switch' : external ? 'link' : 'button'}
+      accessibilityState={toggle !== undefined ? { checked: toggle } : undefined}
       accessibilityLabel={detail ? `${label}, ${detail}` : label}
     >
       <View style={[s.tile, { backgroundColor: tint ?? C.surface2 }]}>
@@ -59,7 +63,14 @@ export function Row({
             {detail}
           </Text>
         ) : null}
-        <Ionicons name={external ? 'open-outline' : 'chevron-forward'} size={external ? 15 : 17} color={C.faint} />
+        {toggle !== undefined ? (
+          // The whole row is the control; the switch shows its state.
+          <View pointerEvents="none" style={s.rowSwitch}>
+            <Switch value={toggle} trackColor={{ true: C.accent }} />
+          </View>
+        ) : (
+          <Ionicons name={external ? 'open-outline' : 'chevron-forward'} size={external ? 15 : 17} color={C.faint} />
+        )}
       </View>
     </Pressable>
   );
@@ -87,6 +98,8 @@ const styles = themed((C: Palette) =>
     rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
     rowLabel: { flex: 1, fontFamily: FONT, color: C.text, fontSize: 15 },
     rowDetail: { fontFamily: FONT, color: C.dim, fontSize: 14, maxWidth: '45%' },
+    // As tall as a plain row, whatever the system's switch measures.
+    rowSwitch: { marginVertical: -8 },
     note: { paddingHorizontal: 14, paddingVertical: 13, gap: 5 },
     noteTitle: { fontFamily: FONT, color: C.text, fontSize: 15 },
     noteText: { fontFamily: FONT, color: C.dim, fontSize: 13.5, lineHeight: 20 },

@@ -119,7 +119,7 @@ recent signals and what each changed, storage, and resets. Appearance (System / 
 
 **Storage.** Bookmarks, likes, highlights, settings, and the model are in AsyncStorage. The Readwise token is in the
 Keychain (`expo-secure-store`). Everything else is a cache (`lib/storage`, the app's cache folder): finished
-articles, pages fetched ahead of time, and what you read (one file per day, `state/historyStore`). Together
+articles, pages fetched ahead of time, authors, summaries, and what you read (one file per day, `state/historyStore`). Together
 they stay under 512 MB; the oldest files go first.
 
 ## Look and feel
@@ -168,7 +168,7 @@ list, so no story shows twice. Comments open in a native sheet (`/comments/[id]`
 a panel beside the story.
 
 Profile is a short grouped list: your stats (read, liked, saved, highlights), Accounts (Hacker News, Readwise),
-Recommender settings (`/settings`), Saves & likes (`/library`), Appearance, and About (`/about`: fully private,
+Recommender settings (`/settings`), Saves & likes (`/library`), Appearance, AI summaries, and About (`/about`: fully private,
 open source, free forever, and the author's links). Rows come from `components/ListRows`. Each stat opens Saves & likes on that
 list: Liked & Saved, Liked, Saved, and Read (what you opened, read, or highlighted), by day, with a search over
 titles, sites, authors, links, and your highlights and notes (all on the device). Stories you only scrolled past are
@@ -196,6 +196,39 @@ warning goes away. The warning's "Sign in" button opens the site's own page in a
 with the hidden browser, so a login there carries over, and "Done" reloads that site's stories. The app keeps no list
 of sign-ins and never sees the password.
 
+### About the author
+
+The first button in the action column is the author of the article (not the HN poster): their photo, else their initial,
+else a plain person. It is always there, so the column never moves. It opens a native half sheet (`/author/[id]`).
+
+- **Who:** the reader engine reads the page's structured data (schema.org), author tags, and byline
+  (`lib/authorPage`). An unsigned post on a personal site gets the site's owner, if the home or About page names one.
+- **More about them** (`lib/authorLookup`): at most two pages, only ones the article's site links: the author's page, or
+  the home page and its About page. GitHub, Bluesky, Mastodon, YouTube, Vimeo, and HN text posts use their public
+  profile instead (`lib/author`). Kept for 7 days. Looked up once a story has been on screen for 0.8 s.
+- **Never a search for a name**, so two people with one name are never mixed up. A photo counts only when its alt text or
+  the box around it names the author; pictures in comments never do. When unsure, it shows none.
+- **Disclaimers:** the AI introduction says it is AI and can be wrong, and sits next to the source's own words. The sheet
+  also says that everything on it was found automatically.
+
+### AI summaries, on the phone
+
+Articles of 250 words or more open with a short summary, written by the phone's own model through `expo-ai`
+(`lib/localModel`): Apple's on iOS 26 with Apple Intelligence, Gemini Nano on Android phones that have it. No text leaves
+the phone and there is no key. Other phones show no summaries, and the setting says why. **Profile → AI summaries**
+turns it off (and the author introductions too); on Android it can first offer to download the model.
+
+- One request at a time, only for the story on screen; swiping away cancels it. Summaries are kept (`summaries/`).
+- The model reads about 4,000 tokens, so a long article is condensed first (`summaryInput` in `lib/aiText`): the opening
+  and the ending whole, and lines spread evenly through the middle.
+- The models are small and make mistakes. `cleanAnswer` drops sentences with a name or a number that the article does not
+  have, or a "he" or "she" that it never uses. The label on every summary covers the rest.
+- A paywalled article the app got only part of is not summarized.
+- When you switch a story to another source, the summary and the author are that article's, kept in memory only.
+- `expo-ai` is pinned to 0.3.0, which Expo built against SDK 58 (0.4 is built against SDK 59). It needs Android 8 (`minSdkVersion` 26)
+  and is not in Expo Go, where the app runs without summaries.
+- The iOS simulator can report the model as available and still fail. Test on a phone.
+
 ### Safety
 
 Pages are untrusted. The app fetches only public http(s) addresses (`lib/urlSafety`: no local, private, or special
@@ -214,15 +247,15 @@ problem" opens an issue that lists them.
 
 ```
 src/app/            Expo Router screens: (tabs)/ (index = For You, top, new, profile, search/), story/[id],
-                    comments/[id], about, library, site, signin, readwise, settings, login, _layout
+                    comments/[id], author/[id], about, library, site, signin, readwise, settings, login, _layout
 src/components/     FeedScreen, StoryPage (card + reader), ArticleBody, CommentsSheet (+ InlineComments), FocusBar,
-                    EngineHost, DeviceReaderHost, Library, ListRows, TabBar, Toast, ui
+                    EngineHost, DeviceReaderHost, AiText, AuthorAvatar, Library, ListRows, TabBar, Toast, ui
 src/engine/         the reader engine (runs in a WebView): parse (EngineHost), live (DeviceReaderHost), core, pdf
 src/state/          store (persisted state), useFeed (feed + signals), useStoryActions (HN, Readwise, share),
                     useReadwiseSync, useThread, useHighlights
 src/reco/           features, model, rank, topics, types (+ tests)
 src/lib/            hn (read APIs, search), hnAccount + hnClient (HN actions), article (reader pipeline), engine,
-                    storage, precache, sites, social, readwise, linkify, openLink, readerReport, html (+ tests)
+                    author + authorPage + authorLookup, localModel + aiText + summary, storage, precache, sites, social, readwise, linkify, openLink, readerReport, html (+ tests)
 ```
 
 ## License

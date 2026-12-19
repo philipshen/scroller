@@ -50,6 +50,8 @@ export type Settings = {
   muted: string[];
   /** Max cards in a row from the same site */
   diversity: boolean;
+  /** Summaries of articles, and introductions of authors, by the phone's own model (lib/localModel) */
+  aiSummaries: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -62,6 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
   memory: 'normal',
   muted: [],
   diversity: true,
+  aiSummaries: true,
 };
 
 /** 'saved': opened from the Saved list, not from the feed */

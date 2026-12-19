@@ -4,12 +4,11 @@
  * so parsing never runs on the app's JavaScript thread. Until the host is
  * ready, jobs wait here.
  */
-import type { EngineJob } from '../engine/parse';
-import type { ArticleResult } from './articleTypes';
+import type { EngineAnswer, EngineJob } from '../engine/parse';
 
-export type { EngineJob };
+export type { EngineAnswer, EngineJob };
 
-type Waiting = { resolve: (r: ArticleResult | null) => void; timer: ReturnType<typeof setTimeout> };
+type Waiting = { resolve: (r: EngineAnswer | null) => void; timer: ReturnType<typeof setTimeout> };
 
 let send: ((id: number, job: EngineJob) => void) | null = null;
 const queued: { id: number; job: EngineJob }[] = [];
@@ -17,7 +16,7 @@ const waiting = new Map<number, Waiting>();
 let nextId = 1;
 
 /** Run a job. Resolves null on failure or after `timeoutMs`. */
-export function runEngine(job: EngineJob, timeoutMs = 25_000): Promise<ArticleResult | null> {
+export function runEngine<J extends EngineJob>(job: J, timeoutMs = 25_000): Promise<EngineAnswer<J> | null> {
   return new Promise((resolve) => {
     const id = nextId++;
     const timer = setTimeout(() => {
@@ -26,7 +25,8 @@ export function runEngine(job: EngineJob, timeoutMs = 25_000): Promise<ArticleRe
       if (i >= 0) queued.splice(i, 1);
       resolve(null);
     }, timeoutMs);
-    waiting.set(id, { resolve, timer });
+    // The engine answers each kind of job with its own kind of result (see engine/parse).
+    waiting.set(id, { resolve: resolve as Waiting['resolve'], timer });
     if (send) send(id, job);
     else queued.push({ id, job });
   });
@@ -42,7 +42,7 @@ export function attachEngine(fn: (id: number, job: EngineJob) => void): () => vo
 }
 
 /** For the host: a job's answer. */
-export function engineAnswer(id: number, result: ArticleResult | null) {
+export function engineAnswer(id: number, result: EngineAnswer | null) {
   const w = waiting.get(id);
   if (!w) return;
   waiting.delete(id);

@@ -27,9 +27,17 @@ The app talks directly to these services, from your phone, only to do what you a
   token is stored in the phone's secure Keychain (iOS) or Keystore (Android).
 - **GitHub**, only if you choose to report a problem: the app opens a pre-filled issue page in your browser; nothing is
   sent unless you submit it.
+- **Authors:** to show who wrote a story, the app can also load the author's page or the home page of the story's
+  website, and public profiles from api.github.com, public.api.bsky.app, the Mastodon server of a post, youtube.com, or
+  vimeo.com. Author photos load from wherever those pages keep them.
 - Site icons are loaded from icons.duckduckgo.com.
 
 These services have their own privacy policies.
+
+## AI summaries
+
+Summaries and author introductions are written by the AI model built into your phone (Apple Intelligence or Gemini
+Nano). The app sends their text to no server. You can turn them off in Profile.
 
 ## No tracking
 

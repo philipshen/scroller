@@ -173,7 +173,7 @@ async function fromArxiv(id: string, url: string): Promise<ArticleResult | null>
   const meta = abs?.kind === 'article' ? abs : null;
   // Papers without an HTML version get a short "not available" page.
   if (html.kind === 'article' && html.words >= 400)
-    return { ...html, url, siteName: 'arXiv', title: meta?.title ?? html.title, byline: meta?.byline ?? null, blocks: fromAbstract(html.blocks), pdfUrl };
+    return { ...html, url, siteName: 'arXiv', title: meta?.title ?? html.title, byline: meta?.byline ?? null, author: undefined, blocks: fromAbstract(html.blocks), pdfUrl };
   return meta ? { ...meta, pdfUrl } : null;
 }
 
@@ -208,7 +208,7 @@ export function fetchArticle(storyId: string, url: string): Promise<ArticleResul
   if (hit) return hit;
   const p = (async (): Promise<ArticleResult> => {
     // Alternative URLs can contain sensitive query strings. Keep them in memory only.
-    const temporary = storyId.startsWith('source:');
+    const temporary = isTemporary(storyId);
     const known = paywallFromDomain(url);
     const kept = temporary || known ? null : await loadArticle(storyId);
     if (kept && !(kept.kind === 'article' && kept.paywall)) return kept;
@@ -220,16 +220,41 @@ export function fetchArticle(storyId: string, url: string): Promise<ArticleResul
     }
     // Let the publisher present restricted material and handle subscriber access.
     if (r.kind === 'article' && (r.paywall === 'locked' || r.paywall === 'metered'))
-      r = page(url, 'publisher', true, { paywall: r.paywall });
+      r = page(url, 'publisher', true, { paywall: r.paywall, author: r.author });
     if (!temporary && !known && !(r.kind === 'article' && r.paywall)) saveArticle(storyId, r);
     return r;
   })();
   cache.set(storyId, p);
   urls.set(storyId, url);
   p.then((r) => {
-    if (cache.get(storyId) === p) done.set(storyId, r);
+    if (cache.get(storyId) !== p) return;
+    done.set(storyId, r);
+    listeners.forEach((fn) => fn());
   }).catch(() => { if (cache.get(storyId) === p) cache.delete(storyId); });
   return p;
+}
+
+/** What an article is kept under: its story's id, or the link of another source for that story. */
+export const articleKey = (storyId: string, source: string | null) => (source ? `source:${source}` : storyId);
+/** An article from another source: kept in memory only (see fetchArticle). */
+export const isTemporary = (key: string) => key.startsWith('source:');
+
+/** Stories switched to another source, and its link. */
+const switched = new Map<string, string>();
+
+export function showSource(storyId: string, source: string | null) {
+  if ((switched.get(storyId) ?? null) === source) return;
+  if (source) switched.set(storyId, source);
+  else switched.delete(storyId);
+  listeners.forEach((fn) => fn());
+}
+
+/** The article a story shows now, if it is loaded. Never starts loading it. */
+export function useShownArticle(storyId: string): { key: string; article: ArticleResult | null } {
+  const readKey = () => articleKey(storyId, switched.get(storyId) ?? null);
+  const key = useSyncExternalStore(subscribe, readKey, readKey);
+  const read = () => done.get(key) ?? null;
+  return { key, article: useSyncExternalStore(subscribe, read, read) };
 }
 
 type State = { id: string; gen: number; article?: ArticleResult; error?: string };

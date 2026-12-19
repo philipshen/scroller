@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Filter } from '../../components/Library';
@@ -9,6 +9,7 @@ import { showMenu } from '../../components/ActionMenu';
 import { Group, Row } from '../../components/ListRows';
 import { TAB_LIFT } from '../../components/TabBar';
 import { hn } from '../../lib/hnClient';
+import { downloadModel, useLocalModel } from '../../lib/localModel';
 import { calibration, calibrationLabel } from '../../reco/model';
 import { useStore } from '../../state/store';
 import { avatarColor, COLUMN, compact, FONT, themed, useTheme, type Palette } from '../../theme';
@@ -126,10 +127,48 @@ export default function ProfileScreen() {
               })
             }
           />
+          <AiRow />
           <Row icon="information" tint="#8e8e93" label="About" onPress={() => router.push('/about')} last />
         </Group>
       </ScrollView>
     </View>
+  );
+}
+
+/**
+ * AI summaries, on or off. On a phone without its own model the row says so
+ * instead; on Android the model may have to be downloaded first.
+ */
+function AiRow() {
+  const { settings, setSettings } = useStore();
+  const model = useLocalModel();
+  const row = { icon: 'document-text', tint: '#30a46c', label: 'AI summaries' } as const;
+  if (model.status === 'ready') return <Row {...row} toggle={settings.aiSummaries} onPress={() => setSettings({ aiSummaries: !settings.aiSummaries })} />;
+  if (model.status === 'downloadable')
+    return (
+      <Row
+        {...row}
+        detail="Set up"
+        onPress={() =>
+          Alert.alert('Download the AI model?', 'Summaries are written on your phone by Google’s Gemini Nano. Android downloads it once; it can be large, so use Wi-Fi.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Download', onPress: () => void downloadModel() },
+          ])
+        }
+      />
+    );
+  if (model.status === 'downloading') return <Row {...row} detail={model.progress === null ? 'Downloading…' : `Downloading ${Math.round(model.progress * 100)}%`} onPress={() => {}} />;
+  return (
+    <Row
+      {...row}
+      detail={model.status === 'checking' ? '' : 'Not available'}
+      onPress={() =>
+        Alert.alert(
+          'AI summaries',
+          `Summaries are written on your phone, never on a server, so they need a phone with its own AI model: an iPhone with Apple Intelligence turned on (iOS 26 or later), or an Android phone with Gemini Nano.${model.status === 'unavailable' ? `\n\nThis phone says: ${model.reason}` : ''}`,
+        )
+      }
+    />
   );
 }
 
