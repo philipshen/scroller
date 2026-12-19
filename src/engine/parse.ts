@@ -8,6 +8,7 @@
  */
 import { arxivAbsToArticle, readmeToArticle, type GithubTarget } from '../lib/sites.ts';
 import type { ArticleResult } from '../lib/articleTypes.ts';
+import { readAuthorPage, type AuthorPage } from '../lib/authorPage.ts';
 import { extractFromHtml } from './core.ts';
 import { pdfToArticle } from './pdf.ts';
 
@@ -15,7 +16,12 @@ export type EngineJob =
   | { kind: 'page'; html: string; url: string; canFrame: boolean }
   | { kind: 'readme'; html: string; target: GithubTarget; url: string }
   | { kind: 'arxivAbs'; html: string; id: string; url: string }
-  | { kind: 'pdf'; base64: string; url: string };
+  | { kind: 'pdf'; base64: string; url: string }
+  /** A page about a person (lib/authorPage). `name` null: whoever the site says it belongs to. */
+  | { kind: 'author'; html: string; url: string; name: string | null };
+
+/** What a job answers: an author page's facts, or a reader view. */
+export type EngineAnswer<J extends EngineJob = EngineJob> = J extends { kind: 'author' } ? AuthorPage : ArticleResult;
 
 type RN = { postMessage: (s: string) => void };
 const post = (m: object) => (window as unknown as { ReactNativeWebView: RN }).ReactNativeWebView.postMessage(JSON.stringify(m));
@@ -48,7 +54,7 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-async function run(job: EngineJob): Promise<ArticleResult | null> {
+async function run(job: EngineJob): Promise<EngineAnswer | null> {
   switch (job.kind) {
     case 'page':
       return extractFromHtml(job.html, job.url, job.canFrame, parse);
@@ -59,6 +65,8 @@ async function run(job: EngineJob): Promise<ArticleResult | null> {
     case 'pdf':
       // pdf.js can hang on a damaged file: give up, and the app shows the PDF itself.
       return within(pdfToArticle(bytesOf(job.base64), job.url), PDF_MS);
+    case 'author':
+      return readAuthorPage(parse(job.html), job.url, job.name);
   }
 }
 

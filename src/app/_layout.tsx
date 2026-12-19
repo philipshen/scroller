@@ -58,6 +58,19 @@ function Screens() {
             contentStyle: { backgroundColor: C.page },
           }}
         />
+        <Stack.Screen
+          name="author/[id]"
+          options={{
+            // About the author: half height, drag up for the full height.
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.55, 1],
+            sheetInitialDetentIndex: 0,
+            sheetExpandsWhenScrolledToEdge: true,
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 22,
+            contentStyle: { backgroundColor: C.page },
+          }}
+        />
         <Stack.Screen name="thread/[id]" options={{ ...modal, title: 'Thread' }} />
         <Stack.Screen
           name="about"

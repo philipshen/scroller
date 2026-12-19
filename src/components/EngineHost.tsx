@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import type { ArticleResult } from '../lib/articleTypes';
-import { attachEngine, engineAnswer, engineLost } from '../lib/engine';
+import { attachEngine, engineAnswer, engineLost, type EngineAnswer } from '../lib/engine';
 import { PARSE_JS } from '../lib/engineScripts.generated';
 
 const BLANK = '<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>';
@@ -27,7 +26,7 @@ export function EngineHost() {
   );
 
   const onMessage = (e: WebViewMessageEvent) => {
-    let m: { ready?: boolean; id?: number; ok?: boolean; result?: ArticleResult | null; error?: string };
+    let m: { ready?: boolean; id?: number; ok?: boolean; result?: EngineAnswer | null; error?: string };
     try {
       m = JSON.parse(e.nativeEvent.data);
     } catch {

@@ -6,6 +6,7 @@
  */
 import { Readability } from '@mozilla/readability';
 import type { ABlock, ArticleResult } from '../lib/articleTypes.ts';
+import { authorOf } from '../lib/authorPage.ts';
 import { blocksFromRoot, readPage } from '../lib/blocks.ts';
 import { paywallFromDocument, paywallFromDomain } from '../lib/paywall.ts';
 import type { ParseHtml } from '../lib/sites.ts';
@@ -15,6 +16,11 @@ export function extractFromDocument(document: Document, url: string, canFrame: b
   // Before Readability: it rewrites the document.
   const paywall = paywallFromDocument(document) ?? paywallFromDomain(url);
   const result = readPage(document, url, canFrame, (d) => new Readability(d, { charThreshold: 400 }).parse(), parse);
+  if (result.kind === 'article' || result.kind === 'page') {
+    // readPage works on a copy, so the document is still whole here.
+    const author = authorOf(document, url, result.kind === 'article' ? result.byline : null);
+    if (author) result.author = author;
+  }
   return paywall && (result.kind === 'article' || result.kind === 'page') ? { ...result, paywall } : result;
 }
 

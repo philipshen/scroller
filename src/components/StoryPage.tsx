@@ -19,20 +19,25 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 import { Pressable } from './Pressable';
-import { useArticle } from '../lib/article';
+import { articleKey, showSource, useArticle, useShownArticle } from '../lib/article';
 import type { ABlock, ArticleResult } from '../lib/articleTypes';
+import { useAuthor } from '../lib/author';
 import { paywallFromDomain, siteOf } from '../lib/paywall';
 import type { Source } from '../lib/sources';
 import { SourceNotice } from './SourceNotice';
 import { linkParts } from '../lib/linkify';
 import { openLink, openVideo } from '../lib/openLink';
 import { reportStory } from '../lib/readerReport';
+import { rememberStory } from '../lib/storyCache';
+import { useSummary } from '../lib/summary';
 import { tapsHeld } from '../lib/tapHold';
 import type { FeedItem, Story } from '../reco/types';
 import { useStore } from '../state/store';
 import { avatarColor, compact, FONT, themed, timeAgo, useTheme, type Palette } from '../theme';
 import { router } from 'expo-router';
+import { AiText } from './AiText';
 import { ArticleBody, AutoImage, LeadImage } from './ArticleBody';
+import { AuthorAvatar } from './AuthorAvatar';
 import { InlineComments } from './CommentsSheet';
 import { RevealInput } from './storyScroll';
 import { HtmlText } from './HtmlText';
@@ -406,6 +411,8 @@ function Body({
   notice,
   article,
   loading,
+  active,
+  summaryKey,
   all,
   reader,
   onTap,
@@ -417,6 +424,10 @@ function Body({
   notice: ReactNode;
   article: ArticleResult | null;
   loading: boolean;
+  /** The story on screen: the one that gets a summary */
+  active: boolean;
+  /** Which article this is: the story's own, or another source's */
+  summaryKey: string;
   all: boolean;
   reader: boolean;
   /** A tap on the text (focused: unfocus) */
@@ -427,7 +438,9 @@ function Body({
 }) {
   const { story } = display;
   // Paragraphs you highlighted earlier keep their marker (there is no long-press menu any more).
-  const highlights = useStore().highlights[story.id]?.items;
+  const store = useStore();
+  const highlights = store.highlights[story.id]?.items;
+  const summary = useSummary(summaryKey, article, store.settings.aiSummaries, active);
   const marks = useMemo(() => new Map((highlights ?? []).map((h) => [h.block, h])), [highlights]);
   const C = useTheme();
   const s = useStyles();
@@ -456,6 +469,7 @@ function Body({
     const lead = leadOf(article);
     rest = (
       <>
+        <AiText label="AI summary" note="Written by AI on your phone. It can be wrong." text={summary.text} pending={summary.pending} />
         {lead ? <LeadImage uri={lead} height={leadH} style={s.lead} zoomable={reader} /> : null}
         <ArticleBody
           blocks={all ? article.blocks : article.blocks.slice(0, CARD_BLOCKS)}
@@ -555,6 +569,27 @@ function Fade({ shown }: { shown: boolean }) {
   );
 }
 
+/** Who wrote the article: their photo, or an avatar. Opens About the author. Always there, so the column never moves. */
+function AuthorButton({ story }: { story: Story }) {
+  const s = useStyles();
+  const { key, article } = useShownArticle(story.id);
+  const { author } = useAuthor(story, key, article);
+  return (
+    <Pressable
+      onPress={() => {
+        rememberStory(story);
+        router.push({ pathname: '/author/[id]', params: { id: story.id } });
+      }}
+      style={({ pressed }) => [s.railAuthor, pressed && { transform: [{ scale: 0.86 }] }]}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={author ? `About the author, ${author.name}` : 'About the author'}
+    >
+      <AuthorAvatar key={key} name={author?.name ?? null} photo={author?.photo ?? null} org={author?.org} size={40} />
+    </Pressable>
+  );
+}
+
 function RailButton({ icon, size = 36, label, color, onPress, a11y }: { icon: IconName; size?: number; label?: string; color?: string; onPress: () => void; a11y: string }) {
   const C = useTheme();
   const s = useStyles();
@@ -589,6 +624,7 @@ export function Rail({
   const s = useStyles();
   return (
     <View style={s.rail}>
+      <AuthorButton story={story} />
       <RailButton
         icon={liked ? 'heart' : 'heart-outline'}
         size={38}
@@ -669,6 +705,7 @@ function StoryViewImpl({
   item,
   height,
   load = true,
+  active = true,
   focused,
   resumeY = 0,
   onOffset,
@@ -684,6 +721,8 @@ function StoryViewImpl({
   height?: number;
   /** Start loading the article */
   load?: boolean;
+  /** The story on screen (the feed keeps its neighbors ready too) */
+  active?: boolean;
   focused: boolean;
   /** Where you left off last time; scrolled to shortly after focusing */
   resumeY?: number;
@@ -704,7 +743,13 @@ function StoryViewImpl({
   const selected = choice?.id === story.id ? choice.source : null;
   const url = selected?.url ?? story.url;
   const known = url ? paywallFromDomain(url) : null;
-  const key = selected ? 'source:' + selected.url : story.id;
+  const key = articleKey(story.id, selected?.url ?? null);
+  // The author button, outside this card, follows the article shown here.
+  const other = selected?.url ?? null;
+  useEffect(() => {
+    showSource(story.id, other);
+    return () => showSource(story.id, null);
+  }, [story.id, other]);
   const result = useArticle(key, url, load && (!known || focused || !!selected));
   const { loading } = result;
   const article: ArticleResult | null = result.article ?? (url && (known || (selected && result.error)) && !loading
@@ -887,6 +932,8 @@ function StoryViewImpl({
               ) : null}
               article={article}
               loading={loading}
+              active={active}
+              summaryKey={key}
               all={full}
               reader={focused}
               onTap={tap}
@@ -1011,6 +1058,8 @@ const styles = themed((C: Palette) =>
     rail: { alignItems: 'center', gap: 22 },
     // Sized like the other rail buttons (36 pt icons, same column width).
     feedBtn: { minWidth: 56, height: 36, alignItems: 'center', justifyContent: 'center' },
+    // A ring in the page color keeps the photo apart from the text under it.
+    railAuthor: { borderRadius: 999, borderWidth: 2, borderColor: C.page },
     railBtn: { alignItems: 'center', minWidth: 56 },
     // A soft halo in the page color keeps icons readable where text runs under them.
     railShadow: { textShadowColor: C.page, textShadowRadius: 8, textShadowOffset: { width: 0, height: 0 } },

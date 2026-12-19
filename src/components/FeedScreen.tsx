@@ -220,6 +220,7 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
         item={item}
         height={height}
         load={index >= feed.active - 1 && index <= feed.active + 2}
+        active={index === feed.active}
         focused={isOpen}
         resumeY={offsets[st.id] ?? 0}
         onOffset={isOpen ? onOffset : undefined}

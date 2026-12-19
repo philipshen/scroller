@@ -32,7 +32,16 @@
       "expo-web-browser",
       "expo-font",
       "expo-background-task",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26,
+            "kotlinVersion": "2.2.21"
+          }
+        }
+      ]
     ],
     "scheme": "scroller",
     "experiments": {

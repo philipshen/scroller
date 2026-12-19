@@ -5,6 +5,7 @@
  * only plain strings, and only web (or magnet) links and images.
  */
 import type { ABlock, ArticleResult, ASpan } from './articleTypes';
+import type { AuthorHint } from './authorPage';
 import type { Paywall } from './paywall';
 
 const MAX_BLOCKS = 4000;
@@ -52,6 +53,28 @@ function block(x: Record<string, unknown>): ABlock | null {
   }
 }
 
+/** The author the page names: plain strings, web links only. */
+function author(v: unknown): AuthorHint | null {
+  const a = v as Record<string, unknown> | null | undefined;
+  const name = str(a?.name, 60).trim();
+  if (!a || !name) return null;
+  const out: AuthorHint = { name };
+  if (a.org === true) out.org = true;
+  const url = web(a.url);
+  if (url) out.url = url;
+  const image = web(a.image);
+  if (image?.startsWith('https:')) out.image = image;
+  if (a.role) out.role = str(a.role, 80);
+  if (a.bio) out.bio = str(a.bio, 1500);
+  if (Array.isArray(a.others)) out.others = a.others.slice(0, 20).map((x) => str(x, 60)).filter(Boolean);
+  if (Array.isArray(a.links))
+    out.links = a.links.slice(0, 5).flatMap((l: Record<string, unknown>) => {
+      const href = web(l?.url);
+      return href ? [{ label: str(l?.label, 30), url: href }] : [];
+    });
+  return out;
+}
+
 /** A page reader result, rebuilt; null if it is not a usable article. */
 export function cleanArticle(raw: unknown): ArticleResult | null {
   const r = raw as Record<string, unknown> | null;
@@ -63,6 +86,7 @@ export function cleanArticle(raw: unknown): ArticleResult | null {
     .map((b) => block(b as Record<string, unknown>))
     .filter((b): b is ABlock => b !== null);
   const paywall = PAYWALLS.find((p) => p === r.paywall);
+  const by = author(r.author);
   return {
     kind: 'article',
     url,
@@ -74,6 +98,7 @@ export function cleanArticle(raw: unknown): ArticleResult | null {
     words: Math.max(0, Math.round(num(r.words))),
     minutes: Math.max(1, Math.round(num(r.minutes, 1))),
     blocks,
+    ...(by ? { author: by } : {}),
     ...(paywall ? { paywall } : {}),
   };
 }

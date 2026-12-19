@@ -1,5 +1,6 @@
 /** Reader view results: made by the reader engine (src/engine), shown by the app. */
 
+import type { AuthorHint } from './authorPage';
 import type { Paywall } from './paywall';
 
 export type ASpan = { text: string; b?: true; i?: true; code?: true; href?: string };
@@ -19,6 +20,8 @@ export type ArticleResult =
       url: string;
       title: string;
       byline: string | null;
+      /** Who wrote it, as far as the page itself says (see lib/authorPage) */
+      author?: AuthorHint;
       siteName: string | null;
       leadImage: string | null;
       excerpt: string;
@@ -51,4 +54,4 @@ export type ArticleResult =
   | { kind: 'video'; url: string; embedUrl: string; thumbnail: string | null }
   | { kind: 'pdf'; url: string }
   /** Could not make a reader view. `frameable` = the site allows an iframe. */
-  | { kind: 'page'; url: string; frameable: boolean; reason: string; leadImage: string | null; excerpt: string | null; paywall?: Paywall };
+  | { kind: 'page'; url: string; frameable: boolean; reason: string; leadImage: string | null; excerpt: string | null; paywall?: Paywall; author?: AuthorHint };

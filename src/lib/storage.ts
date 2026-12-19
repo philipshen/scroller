@@ -5,6 +5,8 @@
  *   articles/  finished reader views, by story id
  *   raw/       pages fetched ahead of time (lib/precache), by story id, so
  *              opening the story only has to parse them
+ *   authors/   what the app found out about an author (lib/author)
+ *   summaries/ summaries made on the phone (lib/summary), by story id
  *   history/   what you scrolled past and read, one file per day (state/historyStore)
  *
  * All of it together stays under MAX_CACHE_BYTES; the oldest files go first.
@@ -13,12 +15,12 @@ import { Directory, File, Paths } from 'expo-file-system';
 import type { ArticleResult } from './articleTypes';
 
 /** Bump when the reader output changes, so old cached articles are read again. */
-const VERSION = 1;
+const VERSION = 2;
 const ARTICLE_DAYS = 7;
 const RAW_HOURS = 12;
 /** All cached files together stay under this (oldest go first). */
 export const MAX_CACHE_BYTES = 512 * 1024 * 1024;
-const FOLDERS = ['articles', 'raw', 'history'];
+const FOLDERS = ['articles', 'raw', 'authors', 'summaries', 'history'];
 
 export type RawPage = { url: string; finalUrl: string; status: number; contentType: string; canFrame: boolean; html: string; at: number };
 
@@ -34,7 +36,7 @@ export function cacheDir(name: string): Directory | null {
   }
 }
 
-async function readJson<T>(folder: string, id: string): Promise<T | null> {
+export async function readJson<T>(folder: string, id: string): Promise<T | null> {
   const d = cacheDir(folder);
   if (!d) return null;
   try {
@@ -46,7 +48,7 @@ async function readJson<T>(folder: string, id: string): Promise<T | null> {
   }
 }
 
-async function writeJson(folder: string, id: string, value: unknown): Promise<void> {
+export async function writeJson(folder: string, id: string, value: unknown): Promise<void> {
   const d = cacheDir(folder);
   if (!d) return;
   try {
@@ -120,7 +122,7 @@ export function folderUsage(name: string): number {
 }
 
 /** Delete cached stories (fetched again when opened), or one folder: 'history'. */
-export function clearStorage(folders: string[] = ['articles', 'raw']) {
+export function clearStorage(folders: string[] = ['articles', 'raw', 'authors', 'summaries']) {
   for (const name of folders) {
     try {
       const d = cacheDir(name);
@@ -153,6 +155,9 @@ export function saveArticle(id: string, result: ArticleResult) {
 export function forgetArticle(id: string) {
   remove('articles', id);
   remove('raw', id);
+  // Made from the article that is being forgotten.
+  remove('summaries', id);
+  remove('authors', id);
 }
 
 export async function hasArticle(id: string): Promise<boolean> {
