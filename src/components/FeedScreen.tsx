@@ -110,6 +110,16 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
     if (next) goTo(open.index + 1);
   };
 
+  /** Long-press, then swipe, in the open story: close it and move to the next (1) or previous (-1) story. */
+  const flip = (dir: 1 | -1) => {
+    if (!open) return false;
+    const to = open.index + dir;
+    if (to < 0 || to >= feed.items.length) return false;
+    closeStory();
+    goTo(to);
+    return true;
+  };
+
   // Android back button closes the open story first.
   useEffect(() => {
     if (!open) return;
@@ -224,6 +234,7 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
         resumeY={offsets[st.id] ?? 0}
         onOffset={isOpen ? onOffset : undefined}
         onFocusControls={isOpen ? onFocusControls : undefined}
+        onFlip={isOpen ? flip : undefined}
         liked={!!store.liked[st.id]}
         saved={!!store.saved[st.id]}
         {...actionsFor(st, index)}

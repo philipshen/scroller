@@ -14,6 +14,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type GestureResponderEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance,
@@ -88,6 +89,8 @@ export const UNFOCUS_MS = 280;
 const RESUME_MS = 60;
 const READ_SHARE = 0.6;
 const LONG_PRESS_MS = 350;
+/** Focused: long-press, then move the finger this far up (next story) or down (previous story). */
+const FLIP_PX = 36;
 /** Blocks rendered on a card (and in the reader while it grows); the rest is clipped anyway. */
 const CARD_BLOCKS = 10;
 /** Width of the action column on the right. */
@@ -678,6 +681,7 @@ function StoryViewImpl({
   liked,
   saved,
   bottomSpace = 0,
+  onFlip,
   ...a
 }: Common & {
   /** Fixed height (a card in the feed); omit to fill the parent */
@@ -697,6 +701,11 @@ function StoryViewImpl({
   rail?: boolean;
   /** Extra room at the very end (a home indicator, say) */
   bottomSpace?: number;
+  /**
+   * Focused: long-press, then swipe up (1) or down (-1) to move to the next or
+   * previous story. Returns false when there is no story that way.
+   */
+  onFlip?: (dir: 1 | -1) => boolean;
 }) {
   const { story } = item;
   const s = useStyles();
@@ -789,6 +798,12 @@ function StoryViewImpl({
     if (!focused && lastY.current > 0) scroll.current?.scrollTo({ y: 0, animated: true });
   }, [focused]);
 
+  /** Where the finger is now (page y), and where it was when a long-press took hold (null: no hold). */
+  const touchY = useRef(0);
+  const hold = useRef<number | null>(null);
+  /** A long-press holds the story: its text stops scrolling until the finger lifts. */
+  const [held, setHeld] = useState(false);
+
   const tap = () => {
     // The tap that closed the share sheet (see tapHold).
     if (tapsHeld()) return;
@@ -801,6 +816,28 @@ function StoryViewImpl({
     // Every story focuses, readable or not; the original opens only from its own button (Read on site).
     haptic(true);
     a.onRead(true);
+  };
+
+  /** Unfocused: open the story. Focused (in the feed): hold it, ready to swipe to the next or previous one. */
+  const longPress = () => {
+    if (!focused) return tap();
+    if (!onFlip || tapsHeld()) return;
+    hold.current = touchY.current;
+    setHeld(true);
+    haptic(true);
+  };
+  const onTouchMove = (e: GestureResponderEvent) => {
+    touchY.current = e.nativeEvent.pageY;
+    if (hold.current === null) return;
+    const dy = touchY.current - hold.current;
+    if (Math.abs(dy) < FLIP_PX) return;
+    // One move per hold.
+    hold.current = null;
+    if (onFlip?.(dy < 0 ? 1 : -1)) haptic(false);
+  };
+  const release = () => {
+    hold.current = null;
+    if (held) setHeld(false);
   };
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -840,14 +877,23 @@ function StoryViewImpl({
   };
 
   return (
-    <View style={[s.page, height ? { height } : s.fill]}>
+    <View
+      style={[s.page, height ? { height } : s.fill]}
+      // Touch events reach this view whoever handles the touch: they follow the finger for the long-press swipe.
+      onTouchStart={(e) => {
+        touchY.current = e.nativeEvent.pageY;
+      }}
+      onTouchMove={onTouchMove}
+      onTouchEnd={release}
+      onTouchCancel={release}
+    >
       <Animated.ScrollView
         ref={scroll}
         // A reply box in the comments: the keyboard pushes the content up instead of covering it.
         automaticallyAdjustKeyboardInsets
         style={s.fill}
-        // Still scrollable while it glides back to the top after unfocusing.
-        scrollEnabled={focused || full}
+        // Still scrollable while it glides back to the top after unfocusing. Held (long-press): still.
+        scrollEnabled={(focused || full) && !held}
         onScroll={onScrollEvent}
         onScrollBeginDrag={onDragStart}
         onScrollEndDrag={onDragEnd}
@@ -866,8 +912,9 @@ function StoryViewImpl({
           onPress={tap}
           // Focusing and unfocusing give their own, stronger haptic.
           haptic={false}
-          // Unfocused: long-press opens it too. Focused: long-press never unfocuses (paragraphs have their own menu).
-          onLongPress={focused ? () => {} : tap}
+          // Unfocused: long-press opens it too. Focused: long-press never unfocuses; in the feed it holds the
+          // story, and a swipe up or down then moves to the next or previous one.
+          onLongPress={longPress}
           delayLongPress={LONG_PRESS_MS}
           style={s.content}
           accessibilityLabel={focused ? undefined : 'Read the story'}
