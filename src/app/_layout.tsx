@@ -7,6 +7,7 @@ import { MenuHost } from '../components/ActionMenu';
 import { DeviceReaderHost } from '../components/DeviceReaderHost';
 import { EngineHost } from '../components/EngineHost';
 import { ImageViewerHost } from '../components/ImageViewer';
+import { ShakeHost } from '../components/ShakeHost';
 import { RAIL_W } from '../components/StoryPage';
 import { TAB_LIFT } from '../components/TabBar';
 import { ToastHost } from '../components/Toast';
@@ -44,6 +45,7 @@ function Screens() {
         <Stack.Screen name="settings" options={{ ...modal, title: 'Recommender settings' }} />
         <Stack.Screen name="login" options={{ ...modal, title: 'Hacker News account' }} />
         <Stack.Screen name="readwise" options={{ ...modal, title: 'Readwise' }} />
+        <Stack.Screen name="feedback" options={{ ...modal, title: 'Send feedback' }} />
         <Stack.Screen name="signin" options={{ ...modal, title: 'Sign in' }} />
         <Stack.Screen
           name="site"
@@ -107,6 +109,8 @@ function Screens() {
       <MenuHost />
       {/* Full-screen images (tap one in an open story). */}
       <ImageViewerHost />
+      {/* Shake the phone: a feedback form with a screenshot. */}
+      <ShakeHost />
       {/* The reader engine: turns fetched pages and PDFs into reader views (lib/engine). */}
       <EngineHost />
       {/* Reads a page in a full, hidden browser visit when its HTML alone is not enough (lib/deviceReader). */}

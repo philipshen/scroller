@@ -1,9 +1,10 @@
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Group, Note, Row } from '../components/ListRows';
-import { REPO, reportProblem } from '../lib/readerReport';
+import { REPO } from '../lib/readerReport';
 import { COLUMN, FONT, themed, useTheme, type Palette } from '../theme';
 
 const AUTHOR = {
@@ -64,8 +65,8 @@ export default function AboutScreen() {
 
         <Group>
           <Row icon="logo-github" label="Source code" detail="GitHub" onPress={() => open(`https://github.com/${REPO}`)} external />
-          {/* A pre-filled GitHub issue, with the stories the reader could not read lately. */}
-          <Row icon="bug" tint="#ff453a" label="Report a problem" detail="GitHub" onPress={() => void reportProblem()} external last />
+          {/* The same form as shaking the phone, without a screenshot. */}
+          <Row icon="bug" tint="#ff453a" label="Report a problem" detail="Or shake" onPress={() => router.push('/feedback')} last />
         </Group>
 
         <Text style={s.fine}>Not affiliated with Y Combinator or Hacker News.</Text>

@@ -183,6 +183,13 @@ stories are in Saves & likes → Read. Making new highlights waits for native te
 Tap the site or author name under a title to open the original link in a native half sheet (`/site`), drag up for full
 height. Comments open in a native half sheet too (`/comments/[id]`).
 
+### Feedback
+
+Shake the phone (or About → Report a problem) to open the feedback form. By default it continues on GitHub's own
+pre-filled issue page. With your own fine-grained GitHub token (Issues and Contents: read and write, this repository
+only), it opens the issue directly, with a screenshot (`lib/feedback.ts`). The token stays in the phone's Keychain or
+Keystore. Never put a token in the app itself: the app is public. Screenshots go on the `feedback-screenshots` branch.
+
 ### Paywalls
 
 The app is paywall-aware; it never gets around a paywall. The reader engine marks a story's paywall (`lib/paywall.ts`):

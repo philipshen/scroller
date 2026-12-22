@@ -43,7 +43,7 @@ export async function recentFailures(): Promise<Failure[]> {
   return load();
 }
 
-function device(): string {
+export function device(): string {
   return `Scroller ${Constants.expoConfig?.version ?? ''} · ${Platform.OS} ${String(Platform.Version)}`;
 }
 
@@ -75,13 +75,13 @@ export function reportStory(s: { id: string; url: string; title: string }) {
   );
 }
 
-/** "Report a problem" (About): a blank report, with the recent failures attached. */
-export async function reportProblem() {
+/** A report on GitHub's own page: what the user wrote, with the recent failures attached. */
+export async function reportProblem(text = '') {
   const list = await load();
   const lines = list.slice(0, 25).map((f) => `- ${f.reason}: ${f.url} (HN ${f.id}, ${new Date(f.at).toISOString().slice(0, 10)})`);
   openIssue(
-    'Problem: ',
-    ['**What happened?**', '', '', ...(lines.length ? ['', '**Stories the reader could not read lately:**', ...lines] : []), '', '---', device()].join('\n'),
+    text ? text.split('\n')[0].slice(0, 80) : 'Problem: ',
+    ['**What happened?**', '', text, ...(lines.length ? ['', '**Stories the reader could not read lately:**', ...lines] : []), '', '---', device()].join('\n'),
     [],
   );
 }

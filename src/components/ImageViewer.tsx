@@ -19,11 +19,16 @@ import { Pressable } from './Pressable';
 /** Where the picture sat on screen when it was tapped (it grows out of there and shrinks back into it). */
 export type Rect = { x: number; y: number; w: number; h: number };
 
-let show: ((v: { uri: string; from: Rect | null }) => void) | null = null;
+let show: ((v: { uri: string; from: Rect | null } | null) => void) | null = null;
 
 /** Open an image full screen, growing out of `from` (its place on screen). */
 export function viewImage(uri: string, from: Rect | null = null) {
   show?.({ uri, from });
+}
+
+/** Close the full-screen image, if one is open (another screen is about to open). */
+export function closeImage() {
+  show?.(null);
 }
 
 /** Mounted once, at the root of the app. */

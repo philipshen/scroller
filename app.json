@@ -32,7 +32,13 @@
       "expo-web-browser",
       "expo-font",
       "expo-background-task",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-sensors",
+        {
+          "motionPermission": false
+        }
+      ]
     ],
     "scheme": "scroller",
     "experiments": {

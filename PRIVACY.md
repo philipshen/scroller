@@ -1,6 +1,6 @@
 # Scroller privacy policy
 
-_Last updated: December 19, 2026_
+_Last updated: December 22, 2026_
 
 Scroller ("Scroller for Hacker News") is a Hacker News reader for iPhone and Android. It has no backend: there is no
 server run by the app or its author, and the app does not collect, store, sell, or share any data about you.
@@ -25,8 +25,11 @@ The app talks directly to these services, from your phone, only to do what you a
 - **DuckDuckGo** receives the original headline if you choose to search the web for a story.
 - **Readwise** (readwise.io), only if you connect it: the stories you save and your highlights. Your Readwise access
   token is stored in the phone's secure Keychain (iOS) or Keystore (Android).
-- **GitHub**, only if you choose to report a problem: the app opens a pre-filled issue page in your browser; nothing is
-  sent unless you submit it.
+- **GitHub**, only if you choose to send feedback: the app opens a pre-filled issue page in your browser; nothing is
+  sent unless you submit it. If you connect your own GitHub token, the app sends your text, the app and system version,
+  the screen you were on, and the screenshot (if you keep it) straight to a public GitHub issue when you tap Send. The
+  token is stored in the phone's secure Keychain (iOS) or Keystore (Android). Shaking the phone takes a screenshot of
+  the app; it stays on the phone unless you send it.
 - Site icons are loaded from icons.duckduckgo.com.
 
 These services have their own privacy policies.
