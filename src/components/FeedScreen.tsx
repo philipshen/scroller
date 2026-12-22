@@ -6,7 +6,6 @@ import {
   Alert,
   BackHandler,
   FlatList,
-  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -57,8 +56,8 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
   const scrollY = useRef(0);
   const wide = useWindowDimensions().width >= WIDE;
   // One story fills the space between the status bar and the tab bar; nothing
-  // of the next one shows. The tab bar floats over the screen (iOS, web), so
-  // the list stops above it.
+  // of the next one shows. The tab bar floats over the screen, so the list
+  // stops above it.
   const barSpace = tabBar.space;
   const headerH = insets.top;
   /** Height of one story in the feed. */
@@ -94,8 +93,7 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
     // Line the story up exactly with the screen first, if a swipe left it between two.
     if (Math.abs(index * height - scrollY.current) > 1) list.current?.scrollToIndex({ index, animated: false });
     setOpen({ item, index });
-    // A progress bar appears above the tab bar (FocusBar). On the web the bar
-    // also shrinks to a capsule; the iOS system bar stays as it is.
+    // The tab bar shrinks to a capsule with the story's progress bar above it (FocusBar).
     tabBar.setHidden(true);
     feed.actions.setReading(item.story, true);
   };
@@ -319,7 +317,7 @@ export function FeedScreen({ mode }: { mode: FeedMode }) {
             <FocusBar
               mode={mode}
               progress={controls.progress}
-              space={Platform.OS === 'ios' ? barSpace : 0}
+              space={barSpace}
               lift={barSpace}
               bottomInset={insets.bottom}
               onSeek={controls.seek}

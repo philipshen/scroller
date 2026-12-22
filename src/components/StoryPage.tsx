@@ -100,8 +100,8 @@ const CARD_BLOCKS = 10;
 export const RAIL_W = 72;
 /** Space under the action column. */
 export const RAIL_BOTTOM = 16;
-/** Above the tab bar; Android's focus progress bar sits on the screen's bottom edge, so clear it there. */
-const PROJECT_BOTTOM = Platform.OS === 'android' ? 34 : 16;
+/** Above the tab bar. */
+const PROJECT_BOTTOM = 16;
 
 
 /** Every open and close gets a haptic: firmer to open, lighter to close. */

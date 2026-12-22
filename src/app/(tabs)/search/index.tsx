@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../../../components/Pressable';
+import { useTabBar } from '../../../components/TabBar';
 import { searchStories } from '../../../lib/hn';
 import { rememberStory } from '../../../lib/storyCache';
 import type { Story } from '../../../reco/types';
@@ -17,13 +19,20 @@ const DEBOUNCE_MS = 300;
 /**
  * Search Hacker News stories (Algolia's HN Search API, straight from the
  * phone). Results open in the same reader as the feed.
+ *
+ * iOS: the native header search bar. Android: its header search hides behind
+ * an icon, so the field sits at the top, always open.
  */
+const ANDROID = Platform.OS === 'android';
+
 export default function SearchScreen() {
   const C = useTheme();
   const s = styles(C);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('relevance');
   const [results, setResults] = useState<Results | null>(null);
+  const insets = useSafeAreaInsets();
+  const { space } = useTabBar();
   const q = query.trim();
   const key = `${sort}|${q}`;
 
@@ -51,21 +60,50 @@ export default function SearchScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Search', headerLargeTitle: true }} />
-      <Stack.SearchBar
-        placement="automatic"
-        placeholder="Search Hacker News"
-        autoCapitalize="none"
-        onChangeText={(e) => setQuery(e.nativeEvent.text)}
-        onCancelButtonPress={() => setQuery('')}
-      />
+      {ANDROID ? (
+        <>
+          <Stack.Screen options={{ headerShown: false }} />
+          <View style={[s.field, { marginTop: insets.top + 12 }]}>
+            <Ionicons name="search" size={20} color={C.dim} />
+            <TextInput
+              style={s.input}
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search Hacker News"
+              placeholderTextColor={C.faint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              selectionColor={C.accent}
+              cursorColor={C.accent}
+            />
+            {query ? (
+              <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityLabel="Clear search">
+                <Ionicons name="close-circle" size={20} color={C.faint} />
+              </Pressable>
+            ) : null}
+          </View>
+        </>
+      ) : (
+        <>
+          <Stack.Screen options={{ title: 'Search', headerLargeTitle: true }} />
+          <Stack.SearchBar
+            placement="automatic"
+            placeholder="Search Hacker News"
+            autoCapitalize="none"
+            onChangeText={(e) => setQuery(e.nativeEvent.text)}
+            onCancelButtonPress={() => setQuery('')}
+          />
+        </>
+      )}
       <FlatList
         data={q ? (current?.stories ?? []) : []}
         keyExtractor={(x) => x.id}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={s.list}
+        // Android: our tab bar floats over the list. iOS insets for its bar itself.
+        contentContainerStyle={[s.list, { paddingBottom: ANDROID ? space + 30 : 30 }]}
         ListHeaderComponent={
           q ? (
             <View style={s.sorts}>
@@ -118,7 +156,19 @@ export default function SearchScreen() {
 
 const styles = themed((C: Palette) =>
   StyleSheet.create({
-    list: { paddingHorizontal: 16, paddingBottom: 30 },
+    list: { paddingHorizontal: 16 },
+    field: {
+      marginHorizontal: 16,
+      marginBottom: 4,
+      height: 52,
+      borderRadius: 26,
+      paddingHorizontal: 18,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: C.surface2,
+    },
+    input: { flex: 1, fontFamily: FONT, fontSize: 16.5, color: C.text, paddingVertical: 0 },
     sorts: { flexDirection: 'row', gap: 8, paddingVertical: 10 },
     sort: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: C.surface2 },
     sortOn: { backgroundColor: C.text },

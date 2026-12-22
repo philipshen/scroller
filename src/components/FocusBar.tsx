@@ -1,34 +1,27 @@
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Animated, PanResponder, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, PanResponder, Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { FeedMode } from '../reco/types';
 import { themed, useTheme, type Palette } from '../theme';
 import { Pressable } from './Pressable';
+import { TABS, type TabRoute } from './TabBar';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
-export type TabRoute = '/' | '/top' | '/new' | '/profile' | '/search';
-
-const TABS: { route: TabRoute; mode: FeedMode | null; icon: IconName; on: IconName; label: string }[] = [
-  { route: '/', mode: 'forYou', icon: 'sparkles-outline', on: 'sparkles', label: 'For You' },
-  { route: '/top', mode: 'top', icon: 'flame-outline', on: 'flame', label: 'Top' },
-  { route: '/new', mode: 'new', icon: 'time-outline', on: 'time', label: 'New' },
-  { route: '/profile', mode: null, icon: 'person-circle-outline', on: 'person-circle', label: 'Profile' },
-  { route: '/search', mode: null, icon: 'search-outline', on: 'search', label: 'Search' },
-];
+export type { TabRoute };
 
 /** Touch area of the progress bar (the bar itself is thin). */
 const HIT = 22;
 const CAPSULE_H = 38;
+/** iOS: into the home indicator's area, as the system bar does. Android: clear of the gesture bar. */
+const CAPSULE_BOTTOM = (inset: number) => (Platform.OS === 'ios' ? Math.max(4, inset - 8) : inset + 12);
 
 /**
  * While a story is focused, the tab bar shrinks to a small capsule of the same
  * tabs (icons only), with the story's progress bar just above it, like
  * Instagram. Drag along the bar to scrub; it thickens while you drag.
  *
- * `space`: the tab bar's area at the bottom of the screen (iOS: the system bar
- * hides and this takes its place). 0 (Android, whose system bar stays): just
- * the progress bar, `lift` above the bottom.
+ * `space`: the tab bar's area at the bottom of the screen (the bar hides and
+ * this takes its place). 0: just the progress bar, `lift` above the bottom.
  */
 export function FocusBar({
   mode,
@@ -124,7 +117,7 @@ export function FocusBar({
       pointerEvents="box-none"
     >
       {bar}
-      <View style={[s.capsuleRow, { bottom: Math.max(4, bottomInset - 8) }]} pointerEvents="box-none">
+      <View style={[s.capsuleRow, { bottom: CAPSULE_BOTTOM(bottomInset) }]} pointerEvents="box-none">
         {isLiquidGlassAvailable() ? (
           <GlassView style={s.capsule} glassEffectStyle="regular" isInteractive>
             {icons}
@@ -145,7 +138,7 @@ const styles = themed((C: Palette) =>
     fill: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: C.accent, transformOrigin: 'left' },
     capsuleRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
     capsule: { height: CAPSULE_H, borderRadius: CAPSULE_H / 2, flexDirection: 'row', alignItems: 'center', gap: 26, paddingHorizontal: 22, overflow: 'hidden' },
-    capsuleFlat: { backgroundColor: C.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+    capsuleFlat: { backgroundColor: C.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border, elevation: 6 },
     tab: { alignItems: 'center', justifyContent: 'center' },
   }),
 );
