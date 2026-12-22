@@ -7,7 +7,6 @@ import {
   Animated,
   Easing,
   Image,
-  Keyboard,
   Linking,
   Platform,
   StyleSheet,
@@ -36,7 +35,6 @@ import { avatarColor, compact, FONT, themed, timeAgo, useTheme, type Palette } f
 import { router } from 'expo-router';
 import { ArticleBody, AutoImage, LeadImage } from './ArticleBody';
 import { InlineComments } from './CommentsSheet';
-import { RevealInput } from './storyScroll';
 import { HtmlText } from './HtmlText';
 
 const useStyles = () => styles(useTheme());
@@ -879,19 +877,6 @@ function StoryViewImpl({
     }
   };
 
-  /** Scroll a text box (a reply in the comments) to just above the keyboard, once the keyboard is up. */
-  const revealInput = (input: unknown) => {
-    const sub = Keyboard.addListener('keyboardDidShow', () => {
-      sub.remove();
-      (scroll.current as unknown as { scrollResponderScrollNativeHandleToKeyboard?: (n: unknown, offset: number, noNegative: boolean) => void } | null)?.scrollResponderScrollNativeHandleToKeyboard?.(
-        input,
-        24,
-        true,
-      );
-    });
-    setTimeout(() => sub.remove(), 1500);
-  };
-
   return (
     <View
       style={[s.page, height ? { height } : s.fill]}
@@ -903,8 +888,6 @@ function StoryViewImpl({
     >
       <Animated.ScrollView
         ref={scroll}
-        // A reply box in the comments: the keyboard pushes the content up instead of covering it.
-        automaticallyAdjustKeyboardInsets
         style={s.fill}
         // Still scrollable while it glides back to the top after unfocusing. Held (long-press): still.
         scrollEnabled={(focused || full) && !held}
@@ -934,7 +917,6 @@ function StoryViewImpl({
           accessibilityLabel={focused ? undefined : 'Read the story'}
           accessible={!focused}
         >
-          <RevealInput.Provider value={revealInput}>
             <Body
               item={item}
               display={display}
@@ -957,7 +939,6 @@ function StoryViewImpl({
               }}
               a={selected ? { ...a, onOpen: () => openLink(selected.url) } : a}
             />
-          </RevealInput.Provider>
         </Pressable>
         {/* Room to scroll the end clear of the actions. */}
         {full ? (

@@ -1,18 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Dimensions, FlatList, Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable, tapFeedback } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Comment } from '../lib/hn';
 import { hn } from '../lib/hnClient';
+import { htmlToPlain } from '../lib/html';
 import { rememberStory } from '../lib/storyCache';
 import type { Story } from '../reco/types';
 import { useStore } from '../state/store';
 import { useThread } from '../state/useThread';
 import { compact, DARK as C, FONT, themed, timeAgo, useTheme } from '../theme';
 import { HtmlText } from './HtmlText';
-import { RevealInput } from './storyScroll';
 import { toast } from './Toast';
 
 /** Comment colors, from the app palette (dark or light). */
@@ -86,8 +86,6 @@ type Ctx = {
   onVote: (c: Comment) => void;
   onReply: (c: Comment) => void;
   onEngage: () => void;
-  /** In a story's own comments: the reply box under this comment, while writing to it */
-  composer?: (parentId: string) => ReactNode;
 };
 const CommentCtx = createContext<Ctx | null>(null);
 
@@ -131,7 +129,6 @@ function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null
             </Text>
           ) : null}
         </View>
-        {ctx.composer?.(c.id)}
       </View>
       {c.html && !ctx.local.has(c.id) ? (
         <Pressable onPress={() => ctx.onVote(c)} disabled={!ctx.interactive} hitSlop={10} style={s.vote} accessibilityLabel={voted ? 'Unvote comment' : 'Upvote comment'}>
@@ -141,6 +138,14 @@ function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null
     </View>
   );
 }
+
+/**
+ * Small discussions start with every thread open: folding only helps when there
+ * is much more to show below. Above this many comments (replies included), threads
+ * start folded behind "View N replies".
+ */
+const OPEN_ALL_UP_TO = 20;
+const openAll = (top: readonly Comment[]) => top.reduce((n, c) => n + 1 + c.descendants, 0) <= OPEN_ALL_UP_TO;
 
 /** Replies shown nested this deep; deeper ones open in their own screen ("Continue this thread"). */
 const MAX_DEPTH = 5;
@@ -181,8 +186,9 @@ function CommentNode({ c, depth }: { c: Comment; depth: number }) {
 }
 
 /**
- * A top-level comment. Its replies stay folded until you ask; then they show
- * as a nested tree (a few at first, more on request).
+ * A top-level comment. Its replies stay folded until you ask (unless `open`: a
+ * small discussion, see OPEN_ALL_UP_TO); then they show as a nested tree (a few
+ * at first, more on request).
  */
 const TopComment = memo(function TopComment({ c, inset = 16, open = false }: { c: Comment; inset?: number; open?: boolean }) {
   const ctx = useContext(CommentCtx)!;
@@ -299,19 +305,22 @@ function findComment(nodes: Comment[], id: string): Comment | null {
 
 /**
  * How much of the native sheet the keyboard covers. The sheet always reaches the
- * bottom of the screen, so this is the keyboard's height. iOS only: on Android
- * react-native-screens moves the sheet above the keyboard itself.
+ * bottom of the screen, so this is the keyboard's height. Android too: with
+ * edge-to-edge (Android 15+) the window no longer resizes for the keyboard, so
+ * the box at the bottom of the sheet stayed under it.
  */
 function useSheetKeyboard(enabled: boolean): number {
   const [height, setHeight] = useState(0);
   useEffect(() => {
-    if (!enabled || Platform.OS !== 'ios') return;
-    const show = Keyboard.addListener('keyboardWillShow', (e) => {
-      Keyboard.scheduleLayoutAnimation(e);
-      setHeight(e.endCoordinates.height);
+    if (!enabled) return;
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      if (ios) Keyboard.scheduleLayoutAnimation(e);
+      // Android reports the keyboard without the navigation bar under it: measure from its top edge.
+      setHeight(ios ? e.endCoordinates.height : Math.max(0, Dimensions.get('screen').height - e.endCoordinates.screenY));
     });
-    const hide = Keyboard.addListener('keyboardWillHide', (e) => {
-      Keyboard.scheduleLayoutAnimation(e);
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (e) => {
+      if (ios) Keyboard.scheduleLayoutAnimation(e);
       setHeight(0);
     });
     return () => {
@@ -335,10 +344,12 @@ type ViewProps = {
   onScrollY?: (y: number) => void;
   /** Open with the reply box set to this comment (a Reply tapped in the story's own comments) */
   replyId?: string;
+  /** Open with the comment box ready, keyboard up ("Add a comment…" tapped in the story's own comments) */
+  compose?: boolean;
 };
 
 /** The comment list, sorting, voting, and the reply box. Used by the sheet and the desktop panel. */
-export function CommentsView({ story, variant, onClose, onEngage, onScrollY, replyId }: ViewProps) {
+export function CommentsView({ story, variant, onClose, onEngage, onScrollY, replyId, compose }: ViewProps) {
   const p = paletteFor(useTheme());
   const store = useStore();
   const account = store.account;
@@ -387,6 +398,7 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
     const sorted = sort === 'top' ? thread.comments : [...thread.comments].sort((a, b) => b.time - a.time);
     return withLocal(sorted, posted, shown.id);
   }, [thread, sort, posted, shown]);
+  const few = openAll(comments);
 
   const goLogin = () => {
     onClose?.();
@@ -529,7 +541,7 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
               style={{ flex: 1 }}
               data={comments}
               keyExtractor={(c) => c.id}
-              renderItem={({ item }) => <TopComment c={item} />}
+              renderItem={({ item }) => <TopComment c={item} open={few} />}
               extraData={ctx}
               initialNumToRender={8}
               windowSize={7}
@@ -557,13 +569,19 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
         {account ? (
           <>
             {replyTo ? (
-              <View style={s.replyingRow}>
-                <Text style={[s.replying, { color: p.dim }]} numberOfLines={1}>
-                  Replying to <Text style={{ fontWeight: '700' }}>{replyTo.author}</Text>
+              // What you are answering, right above the box: who, and what they said.
+              <View style={[s.replyingBox, { borderLeftColor: C.accent, backgroundColor: p.inputBg }]}>
+                <View style={s.replyingRow}>
+                  <Text style={[s.replying, { color: p.dim }]} numberOfLines={1}>
+                    Replying to <Text style={{ fontWeight: '700' }}>{replyTo.author}</Text>
+                  </Text>
+                  <Pressable onPress={() => setReplyTo(null)} hitSlop={8} accessibilityLabel="Stop replying">
+                    <Ionicons name="close-circle" size={18} color={p.dim} />
+                  </Pressable>
+                </View>
+                <Text style={[s.replyingQuote, { color: p.text }]} numberOfLines={3}>
+                  {htmlToPlain(replyTo.html ?? '')}
                 </Text>
-                <Pressable onPress={() => setReplyTo(null)} hitSlop={8}>
-                  <Ionicons name="close-circle" size={18} color={p.dim} />
-                </Pressable>
               </View>
             ) : null}
             <View style={s.inputRow}>
@@ -574,7 +592,7 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
                 placeholderTextColor={p.dim}
                 style={[s.input, { backgroundColor: p.inputBg, color: p.text }]}
                 multiline
-                autoFocus={!!replyTo}
+                autoFocus={!!replyTo || !!compose}
                 key={replyTo?.id ?? 'top'}
               />
               <Pressable onPress={send} disabled={!text.trim() || sending} hitSlop={8} accessibilityLabel="Post comment">
@@ -651,43 +669,26 @@ const PAGE = 15;
 /**
  * The whole discussion at the end of an open story (no separate sheet): every
  * comment, with replies folded, upvotes, and Reply. Writing (a comment or a
- * reply) happens in the comments sheet, which opens with its reply box ready.
+ * reply) happens in the comments sheet, which opens with its box ready and
+ * pinned above the keyboard (a box in the middle of the story could end up
+ * under the keyboard, with nothing below it to scroll).
  */
 export function InlineComments({ story, inset = 0, interactive = true }: { story: Story; inset?: number; interactive?: boolean }) {
   const p = paletteFor(useTheme());
   const { account } = useStore();
   const { thread, error, retry } = useThread(story.id, story.comments > 0);
   const [count, setCount] = useState(PAGE);
-  /** Where you are writing: the story (a new comment) or a comment's id (a reply). */
-  const [writing, setWriting] = useState<string | null>(null);
-  const [posted, setPosted] = useState<{ parent: string; c: Comment }[]>([]);
   const login = () => router.push('/login');
-  /** Write a comment (parent = the story) or a reply; not logged in: log in first. */
+  /** Write a comment (parent = the story) or a reply, in the sheet; not logged in: log in first. */
   const write = (parent: string) => {
     if (!account) {
       toast('Log in to Hacker News to comment.', { label: 'Log in', onPress: login });
       login();
       return;
     }
-    setWriting(parent);
+    rememberStory(story);
+    router.push({ pathname: '/comments/[id]', params: parent === story.id ? { id: story.id, compose: '1' } : { id: story.id, reply: parent } });
   };
-  const send = async (parent: string, text: string) => {
-    if (!account) return false;
-    try {
-      await hn.comment(account, story.id, parent, text);
-      const html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split(/\n{2,}/).join('<p>');
-      setPosted((x) => [...x, { parent, c: { id: `local-${Date.now()}`, author: account.user, time: Date.now() / 1000, html, children: [], descendants: 0 } }]);
-      setWriting(null);
-      toast(parent === story.id ? 'Comment posted to Hacker News.' : 'Reply posted to Hacker News.');
-      return true;
-    } catch (e) {
-      toast((e as Error).message);
-      return false;
-    }
-  };
-  const box = (parent: string, label: string) => (
-    <InlineComposer key={parent} p={p} placeholder={label} onCancel={() => setWriting(null)} onSend={(t) => send(parent, t)} />
-  );
   const { voted, vote } = useCommentVotes(story, () => {}, login);
   const ctx = useMemo<Ctx>(
     () => ({
@@ -696,44 +697,37 @@ export function InlineComments({ story, inset = 0, interactive = true }: { story
       interactive,
       p,
       voted,
-      local: new Set(posted.map((x) => x.c.id)),
+      local: EMPTY,
       onEngage: () => {},
       onReply: (c) => write(c.id),
       onVote: vote,
-      composer: (id) => (writing === id ? box(id, 'Write a reply…') : null),
     }),
-    // write, vote, and box only use the values listed
+    // write and vote only use the values listed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [story, voted, p, writing, posted, account, interactive],
+    [story, voted, p, account, interactive],
   );
-  const list = useMemo(
-    () => withLocal((thread?.comments ?? []).filter((c) => c.html || c.children.length), posted, story.id),
-    [thread, posted, story.id],
-  );
+  const list = useMemo(() => (thread?.comments ?? []).filter((c) => c.html || c.children.length), [thread]);
+  const few = openAll(list);
 
   return (
     <CommentCtx.Provider value={ctx}>
       <View style={{ gap: 4 }}>
-        {writing === story.id ? (
-          <View style={{ paddingHorizontal: inset }}>{box(story.id, 'Add a comment…')}</View>
-        ) : (
-          <Pressable onPress={() => write(story.id)} disabled={!interactive} style={[s.inlineAdd, { marginHorizontal: inset, backgroundColor: p.inputBg }]} accessibilityRole="button">
-            <Ionicons name="chatbubble-outline" size={16} color={p.dim} />
-            <Text style={[s.inlineAddText, { color: p.dim }]}>Add a comment…</Text>
-          </Pressable>
-        )}
-        {story.comments === 0 && !posted.length ? (
+        <Pressable onPress={() => write(story.id)} disabled={!interactive} style={[s.inlineAdd, { marginHorizontal: inset, backgroundColor: p.inputBg }]} accessibilityRole="button">
+          <Ionicons name="chatbubble-outline" size={16} color={p.dim} />
+          <Text style={[s.inlineAddText, { color: p.dim }]}>Add a comment…</Text>
+        </Pressable>
+        {story.comments === 0 ? (
           <Text style={[s.metaText, { color: p.dim, paddingHorizontal: inset, paddingVertical: 12 }]}>Start the discussion.</Text>
         ) : error ? (
           <Text style={[s.more, { color: p.dim, paddingHorizontal: inset, paddingVertical: 12 }]} onPress={retry}>
             Could not load comments. Try again
           </Text>
-        ) : !thread && !posted.length ? (
+        ) : !thread ? (
           <ActivityIndicator color={p.dim} style={{ paddingVertical: 24 }} />
         ) : (
           <>
             {list.slice(0, count).map((c) => (
-              <TopComment key={c.id} c={c} inset={inset} />
+              <TopComment key={c.id} c={c} inset={inset} open={few} />
             ))}
             {count < list.length ? (
               <Pressable onPress={() => setCount(count + PAGE)} disabled={!interactive} style={[s.inlineMore, { marginHorizontal: inset, borderColor: p.line }]} accessibilityRole="button">
@@ -749,49 +743,6 @@ export function InlineComments({ story, inset = 0, interactive = true }: { story
   );
 }
 
-/** A text box right in the comments: opens with the keyboard up, scrolled just above it. */
-function InlineComposer({ p, placeholder, onSend, onCancel }: { p: Palette; placeholder: string; onSend: (text: string) => Promise<boolean>; onCancel: () => void }) {
-  const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
-  const reveal = useContext(RevealInput);
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const go = async () => {
-    if (!text.trim() || sending) return;
-    setSending(true);
-    const ok = await onSend(text.trim());
-    setSending(false);
-    if (ok) setText('');
-  };
-  return (
-    <View style={[s.composerBox, { backgroundColor: p.inputBg }]}>
-      <TextInput
-        ref={input}
-        value={text}
-        onChangeText={setText}
-        placeholder={placeholder}
-        placeholderTextColor={p.dim}
-        style={[s.input, { color: p.text, backgroundColor: 'transparent', paddingHorizontal: 0 }]}
-        multiline
-        autoFocus
-        onFocus={() => reveal?.(input.current)}
-      />
-      <View style={s.composerActions}>
-        <Text
-          style={[s.metaAction, { color: p.dim }]}
-          onPress={() => {
-            tapFeedback();
-            onCancel();
-          }}
-        >
-          Cancel
-        </Text>
-        <Pressable onPress={go} disabled={!text.trim() || sending} hitSlop={8} accessibilityLabel="Post">
-          {sending ? <ActivityIndicator color={C.accent} /> : <Ionicons name="arrow-up-circle" size={30} color={text.trim() ? C.accent : p.sendIdle} />}
-        </Pressable>
-      </View>
-    </View>
-  );
-}
 
 const s = StyleSheet.create({
   inlineTitle: { fontFamily: FONT, fontSize: 15, marginTop: 6 },
@@ -836,6 +787,8 @@ const s = StyleSheet.create({
   composer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingHorizontal: 14, gap: 6 },
   replyingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   replying: { fontFamily: FONT, fontSize: 12.5, flex: 1 },
+  replyingBox: { borderLeftWidth: 3, borderRadius: 8, paddingVertical: 8, paddingLeft: 10, paddingRight: 8, gap: 4 },
+  replyingQuote: { fontFamily: FONT, fontSize: 13.5, lineHeight: 19, opacity: 0.85 },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   input: { fontFamily: FONT, flex: 1, maxHeight: 120, minHeight: 38, borderRadius: 19, paddingHorizontal: 14, paddingVertical: 9, fontSize: 14.5 },
   loginRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 },
