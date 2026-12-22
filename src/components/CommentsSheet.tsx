@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable, tapFeedback } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Comment } from '../lib/hn';
@@ -297,6 +297,31 @@ function findComment(nodes: Comment[], id: string): Comment | null {
   return null;
 }
 
+/**
+ * How much of the native sheet the keyboard covers. The sheet always reaches the
+ * bottom of the screen, so this is the keyboard's height. iOS only: on Android
+ * react-native-screens moves the sheet above the keyboard itself.
+ */
+function useSheetKeyboard(enabled: boolean): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (!enabled || Platform.OS !== 'ios') return;
+    const show = Keyboard.addListener('keyboardWillShow', (e) => {
+      Keyboard.scheduleLayoutAnimation(e);
+      setHeight(e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', (e) => {
+      Keyboard.scheduleLayoutAnimation(e);
+      setHeight(0);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [enabled]);
+  return height;
+}
+
 type ViewProps = {
   /** null = nothing to show */
   story: Story | null;
@@ -333,6 +358,7 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
   }
   const { thread, error, retry } = useThread(shown?.id ?? null, !!story);
   const insets = useSafeAreaInsets();
+  const keyboard = useSheetKeyboard(variant === 'native');
   const list = useRef<FlatList<Comment>>(null);
   const engaged = useRef<string | null>(null);
 
@@ -525,7 +551,7 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
       <View
         style={[
           s.composer,
-          { backgroundColor: p.composerBg, borderTopColor: p.line, paddingBottom: variant !== 'panel' ? Math.max(insets.bottom, 10) : 14 },
+          { backgroundColor: p.composerBg, borderTopColor: p.line, paddingBottom: keyboard ? keyboard + 10 : variant !== 'panel' ? Math.max(insets.bottom, 10) : 14 },
         ]}
       >
         {account ? (
