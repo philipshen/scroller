@@ -1,3 +1,4 @@
+import { isHidden } from '../lib/moderation.ts';
 import { featuresOf, isMuted } from './features.ts';
 import { affinity, calibration, explain, type Model } from './model.ts';
 import type { FeedItem, Settings, Story } from './types.ts';
@@ -57,6 +58,7 @@ export function eligible(pool: Story[], ctx: RankContext): Story[] {
       !exclude.has(s.id) &&
       s.points >= settings.minPoints &&
       !isMuted(s, settings.muted) &&
+      !isHidden(s, settings) &&
       (!ctx.focus || featuresOf(s).includes(ctx.focus)),
   );
 }

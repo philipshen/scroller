@@ -91,6 +91,10 @@ export default function SettingsScreen() {
           <Mutes />
         </Card>
 
+        <Card title="Blocked users" hint="Their stories and comments never show. To block someone, tap ••• on a comment. Tap a name here to unblock.">
+          <Blocked />
+        </Card>
+
         <Card title="Boost topics" hint="Tap to push the feed toward a topic. Lit up: For You already leans that way.">
           <View style={s.chips}>
             {TOPICS.map((t) => (
@@ -267,6 +271,24 @@ function Mutes() {
         </View>
       ) : null}
     </>
+  );
+}
+
+function Blocked() {
+  const C = useTheme();
+  const s = styles(C);
+  const st = useStore();
+  const { blocked } = st.settings;
+  if (!blocked.length) return <Text style={[s.chipText, { color: C.faint }]}>Nobody blocked.</Text>;
+  return (
+    <View style={s.chips}>
+      {blocked.map((b) => (
+        <Pressable key={b} style={s.chip} onPress={() => st.setSettings({ blocked: blocked.filter((x) => x !== b) })} accessibilityLabel={`Unblock ${b}`}>
+          <Text style={s.chipText}>{b}</Text>
+          <Ionicons name="close" size={14} color={C.faint} />
+        </Pressable>
+      ))}
+    </View>
   );
 }
 

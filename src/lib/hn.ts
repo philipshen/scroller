@@ -167,6 +167,8 @@ export type Comment = {
   time: number;
   /** Raw HN HTML; null when deleted */
   html: string | null;
+  /** By a blocked user, or reported: shown empty, for its replies (see moderation) */
+  hidden?: boolean;
   children: Comment[];
   /** Total replies below this comment */
   descendants: number;

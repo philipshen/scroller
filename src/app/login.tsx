@@ -112,6 +112,13 @@ export default function LoginScreen() {
               the same way the HN login form does. It never stores your password. HN&apos;s login cookie stays in this phone&apos;s cookie
               store, as in a browser.
             </Text>
+            <Text style={s.small}>
+              What you post is public and must follow the{' '}
+              <Text style={s.link} onPress={() => WebBrowser.openBrowserAsync('https://news.ycombinator.com/newsguidelines.html')}>
+                Hacker News guidelines
+              </Text>
+              . Abuse is not tolerated: Hacker News removes abusive posts and bans accounts.
+            </Text>
             <Text style={s.link} onPress={() => WebBrowser.openBrowserAsync('https://news.ycombinator.com/login')}>
               No account? Create one on Hacker News
             </Text>

@@ -13,6 +13,7 @@ export const hn = {
   state: (_a: Account, storyId: string) => acct.itemState(storyId),
   vote: async (_a: Account, storyId: string, id: string, up: boolean) => ({ voted: await acct.vote(storyId, id, up ? 'up' : 'un') }),
   fave: async (_a: Account, storyId: string, on: boolean) => ({ faved: await acct.fave(storyId, on) }),
+  flag: (_a: Account, id: string) => acct.flag(id),
   comment: async (_a: Account, storyId: string, parent: string, text: string) => {
     await acct.comment(storyId, parent, text);
     return { ok: true as const };

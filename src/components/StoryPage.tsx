@@ -31,6 +31,7 @@ import { reportStory } from '../lib/readerReport';
 import { setGrip, tapsHeld } from '../lib/tapHold';
 import type { FeedItem, Story } from '../reco/types';
 import { useStore } from '../state/store';
+import { useModeration } from '../state/useModeration';
 import { avatarColor, compact, FONT, themed, timeAgo, useTheme, type Palette } from '../theme';
 import { router } from 'expo-router';
 import { ArticleBody, AutoImage, LeadImage } from './ArticleBody';
@@ -356,6 +357,7 @@ function StoryFooter({
 }) {
   const { story } = item;
   const s = useStyles();
+  const { menu, mine } = useModeration();
   const source =
     article?.kind === 'article'
       ? [article.byline ? `By ${article.byline}` : null, article.siteName ?? story.domain, `${article.minutes} min read`].filter(Boolean).join(' · ')
@@ -378,6 +380,11 @@ function StoryFooter({
           onPress={interactive ? () => reportStory({ id: story.id, url: story.url!, title: story.title }) : undefined}
         >
           Reader view look wrong? Report it.
+        </Text>
+      ) : null}
+      {!mine(story.author) ? (
+        <Text style={s.report} onPress={interactive ? () => menu(story, 'story') : undefined}>
+          Report this story or block {story.author}
         </Text>
       ) : null}
     </View>

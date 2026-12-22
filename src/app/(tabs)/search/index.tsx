@@ -6,8 +6,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../../../components/Pressable';
 import { useTabBar } from '../../../components/TabBar';
 import { searchStories } from '../../../lib/hn';
+import { isHidden } from '../../../lib/moderation';
 import { rememberStory } from '../../../lib/storyCache';
 import type { Story } from '../../../reco/types';
+import { useStore } from '../../../state/store';
 import { compact, FONT, themed, timeAgo, useTheme, type Palette } from '../../../theme';
 
 type Sort = 'relevance' | 'new';
@@ -28,6 +30,7 @@ const ANDROID = Platform.OS === 'android';
 export default function SearchScreen() {
   const C = useTheme();
   const s = styles(C);
+  const { settings } = useStore();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('relevance');
   const [results, setResults] = useState<Results | null>(null);
@@ -97,7 +100,7 @@ export default function SearchScreen() {
         </>
       )}
       <FlatList
-        data={q ? (current?.stories ?? []) : []}
+        data={q ? (current?.stories ?? []).filter((x) => !isHidden(x, settings)) : []}
         keyExtractor={(x) => x.id}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"

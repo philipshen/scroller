@@ -7,9 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Comment } from '../lib/hn';
 import { hn } from '../lib/hnClient';
 import { htmlToPlain } from '../lib/html';
+import { withoutHidden } from '../lib/moderation';
 import { rememberStory } from '../lib/storyCache';
 import type { Story } from '../reco/types';
 import { useStore } from '../state/store';
+import { useModeration } from '../state/useModeration';
 import { useThread } from '../state/useThread';
 import { compact, DARK as C, FONT, themed, timeAgo, useTheme } from '../theme';
 import { HtmlText } from './HtmlText';
@@ -85,6 +87,10 @@ type Ctx = {
   local: ReadonlySet<string>;
   onVote: (c: Comment) => void;
   onReply: (c: Comment) => void;
+  /** Report the comment, or block its author */
+  onMenu: (c: Comment) => void;
+  /** Your HN name: your own comments have no such menu */
+  me: string | null;
   onEngage: () => void;
 };
 const CommentCtx = createContext<Ctx | null>(null);
@@ -97,7 +103,7 @@ function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null
     <View style={s.row}>
       <View style={{ flex: 1, gap: 3 }}>
         <View style={s.authorRow}>
-          <Text style={[s.author, { color: p.dim }]}>{c.author ?? '[deleted]'}</Text>
+          <Text style={[s.author, { color: p.dim }]}>{c.hidden ? 'Hidden' : (c.author ?? '[deleted]')}</Text>
           {c.author === ctx.op ? <Text style={[s.opBadge, { backgroundColor: p.badgeBg }]}>Author</Text> : null}
           {replyTo ? (
             <>
@@ -109,7 +115,7 @@ function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null
         {c.html ? (
           <HtmlText html={c.html} color={p.text} linkColor={p.link} quoteColor={p.quote} fontSize={small ? 14 : 14.5} />
         ) : (
-          <Text style={[s.metaText, { color: p.dim, fontStyle: 'italic' }]}>[deleted]</Text>
+          <Text style={[s.metaText, { color: p.dim, fontStyle: 'italic' }]}>{c.hidden ? 'You blocked this user or reported this comment.' : '[deleted]'}</Text>
         )}
         <View style={s.metaRow}>
           <Text style={[s.metaText, { color: p.dim }]}>{ctx.local.has(c.id) ? 'just now' : timeAgo(c.time)}</Text>
@@ -127,6 +133,11 @@ function CommentBody({ c, replyTo, small }: { c: Comment; replyTo: string | null
             >
               Reply
             </Text>
+          ) : null}
+          {c.html && !ctx.local.has(c.id) && c.author !== ctx.me ? (
+            <Pressable onPress={() => ctx.onMenu(c)} disabled={!ctx.interactive} hitSlop={10} accessibilityRole="button" accessibilityLabel="Report comment or block user">
+              <Ionicons name="ellipsis-horizontal" size={15} color={p.dim} />
+            </Pressable>
           ) : null}
         </View>
       </View>
@@ -395,15 +406,17 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
 
   const comments = useMemo(() => {
     if (!thread || !shown) return [];
-    const sorted = sort === 'top' ? thread.comments : [...thread.comments].sort((a, b) => b.time - a.time);
+    const visible = withoutHidden(thread.comments, store.settings);
+    const sorted = sort === 'top' ? visible : [...visible].sort((a, b) => b.time - a.time);
     return withLocal(sorted, posted, shown.id);
-  }, [thread, sort, posted, shown]);
+  }, [thread, sort, posted, shown, store.settings]);
   const few = openAll(comments);
 
   const goLogin = () => {
     onClose?.();
     router.push('/login');
   };
+  const { menu } = useModeration();
   const { voted, vote } = useCommentVotes(shown, engage, goLogin);
 
   const ctx = useMemo<Ctx>(
@@ -420,10 +433,12 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
         setReplyTo(c);
       },
       onVote: vote,
+      onMenu: (c) => menu(c, 'comment'),
+      me: account?.user ?? null,
     }),
-    // engage and vote only use refs and the values listed
+    // engage, vote and menu only use refs and the values listed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shown, voted, posted, p],
+    [shown, voted, posted, p, account, store.settings],
   );
 
   const send = async () => {
@@ -620,7 +635,9 @@ export function ThreadView({ story, commentId }: { story: Story; commentId: stri
   const p = paletteFor(useTheme());
   const insets = useSafeAreaInsets();
   const { thread, error, retry } = useThread(story.id, true);
-  const root = thread ? findComment(thread.comments, commentId) : null;
+  const { account, settings } = useStore();
+  const root = thread ? findComment(withoutHidden(thread.comments, settings), commentId) : null;
+  const { menu } = useModeration();
   const { voted, vote } = useCommentVotes(story, () => {}, () => router.push('/login'));
   const ctx = useMemo<Ctx>(
     () => ({
@@ -636,10 +653,12 @@ export function ThreadView({ story, commentId }: { story: Story; commentId: stri
         router.push({ pathname: '/comments/[id]', params: { id: story.id, reply: c.id } });
       },
       onVote: vote,
+      onMenu: (c) => menu(c, 'comment'),
+      me: account?.user ?? null,
     }),
-    // vote only uses the values listed
+    // vote and menu only use the values listed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [story, voted, p],
+    [story, voted, p, account, settings],
   );
   return (
     <ScrollView style={{ flex: 1, backgroundColor: p.bg }} contentContainerStyle={{ paddingVertical: 12, paddingBottom: insets.bottom + 30 }}>
@@ -675,7 +694,7 @@ const PAGE = 15;
  */
 export function InlineComments({ story, inset = 0, interactive = true }: { story: Story; inset?: number; interactive?: boolean }) {
   const p = paletteFor(useTheme());
-  const { account } = useStore();
+  const { account, settings } = useStore();
   const { thread, error, retry } = useThread(story.id, story.comments > 0);
   const [count, setCount] = useState(PAGE);
   const login = () => router.push('/login');
@@ -689,6 +708,7 @@ export function InlineComments({ story, inset = 0, interactive = true }: { story
     rememberStory(story);
     router.push({ pathname: '/comments/[id]', params: parent === story.id ? { id: story.id, compose: '1' } : { id: story.id, reply: parent } });
   };
+  const { menu } = useModeration();
   const { voted, vote } = useCommentVotes(story, () => {}, login);
   const ctx = useMemo<Ctx>(
     () => ({
@@ -701,12 +721,14 @@ export function InlineComments({ story, inset = 0, interactive = true }: { story
       onEngage: () => {},
       onReply: (c) => write(c.id),
       onVote: vote,
+      onMenu: (c) => menu(c, 'comment'),
+      me: account?.user ?? null,
     }),
-    // write and vote only use the values listed
+    // write, vote and menu only use the values listed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [story, voted, p, account, interactive],
+    [story, voted, p, account, settings, interactive],
   );
-  const list = useMemo(() => (thread?.comments ?? []).filter((c) => c.html || c.children.length), [thread]);
+  const list = useMemo(() => withoutHidden(thread?.comments ?? [], settings).filter((c) => c.html || c.children.length), [thread, settings]);
   const few = openAll(list);
 
   return (

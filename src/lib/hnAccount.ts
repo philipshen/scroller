@@ -46,6 +46,8 @@ export type ItemPage = {
   /** id -> unvote link for items you have voted on */
   un: Record<string, string>;
   fave: { href: string; faved: boolean } | null;
+  /** The flag link of the page's own item (HN shows it only above a small karma) */
+  flag: { href: string; flagged: boolean } | null;
   /** hmac for a top-level comment on this page */
   hmac: string | null;
   /** The logout link, when logged in */
@@ -56,6 +58,7 @@ export function parseItemPage(html: string): ItemPage {
   const up: Record<string, string> = {};
   const un: Record<string, string> = {};
   let fave: ItemPage['fave'] = null;
+  let flag: ItemPage['flag'] = null;
   let logout: string | null = null;
   let me: string | null = null;
   for (const m of html.matchAll(/<a\b[^>]*>/gi)) {
@@ -70,12 +73,13 @@ export function parseItemPage(html: string): ItemPage {
     if (vote?.[1] === 'up' && !/\bnosee\b/.test(a.class ?? '')) up[vote[2]] = href;
     if (vote?.[1] === 'un') un[vote[2]] = href;
     if (href.startsWith('fave?')) fave = { href, faved: /[?&]un=t/.test(href) };
+    if (href.startsWith('flag?')) flag = { href, flagged: /[?&]un=t/.test(href) };
   }
   let hmac: string | null = null;
   const form = /<form\b[^>]*action=["']?comment["'\s>][\s\S]*?<\/form>/i.exec(html)?.[0];
   if (form) for (const m of form.matchAll(/<input\b[^>]*>/gi)) if (attrs(m[0]).name === 'hmac') hmac = attrs(m[0]).value ?? null;
   const loggedIn = !!logout || !!me;
-  return { loggedInAs: loggedIn ? me : null, up, un, fave, hmac, logout };
+  return { loggedInAs: loggedIn ? me : null, up, un, fave, flag, hmac, logout };
 }
 
 // ---------- Session ----------
@@ -147,6 +151,14 @@ export async function fave(storyId: string, on: boolean): Promise<boolean> {
   if (p.fave.faved === on) return on;
   await follow(p.fave.href);
   return on;
+}
+
+/** Flag a story or comment for HN's moderators. False: HN shows this account no flag link. */
+export async function flag(id: string): Promise<boolean> {
+  const p = await page(`item?id=${id}`);
+  if (!p.flag) return false;
+  if (!p.flag.flagged) await follow(p.flag.href);
+  return true;
 }
 
 export async function comment(storyId: string, parent: string, text: string): Promise<void> {

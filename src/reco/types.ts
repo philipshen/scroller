@@ -48,6 +48,10 @@ export type Settings = {
   memory: 'short' | 'normal' | 'long';
   /** Words or domains that never show up */
   muted: string[];
+  /** HN users whose stories and comments never show up */
+  blocked: string[];
+  /** Ids of stories and comments you reported: hidden too */
+  reported: string[];
   /** Max cards in a row from the same site */
   diversity: boolean;
 };
@@ -61,6 +65,8 @@ export const DEFAULT_SETTINGS: Settings = {
   learningSpeed: 'normal',
   memory: 'normal',
   muted: [],
+  blocked: [],
+  reported: [],
   diversity: true,
 };
 

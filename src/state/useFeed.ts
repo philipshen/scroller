@@ -1,3 +1,4 @@
+import { isHidden } from '../lib/moderation';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { tip } from '../components/Toast';
 import { fetchPool } from '../lib/hn';
@@ -89,7 +90,8 @@ export function useFeed(mode: FeedMode) {
   /** Keep the fixed stories; rank fresh ones after them with the current model. */
   const rebuild = useEffectEvent(() => {
     if (!pool) return;
-    const keep = items.slice(0, active + 1 + FIXED_AHEAD);
+    // A story from someone you just blocked leaves the cards ahead.
+    const keep = items.slice(0, active + 1 + FIXED_AHEAD).filter((x, i) => i <= active || !isHidden(x.story, settings));
     const exclude = new Set(seen);
     for (const i of keep) exclude.add(i.story.id);
     const more = nextBatch(
@@ -109,7 +111,7 @@ export function useFeed(mode: FeedMode) {
     setItems([...keep, ...more]);
   });
 
-  const knobs = `${settings.discovery}|${settings.popularity}|${settings.diversity}|${settings.muted.join(',')}`;
+  const knobs = `${settings.discovery}|${settings.popularity}|${settings.diversity}|${settings.muted.join(',')}|${settings.blocked.join(',')}|${settings.reported.length}`;
   const empty = items.length === 0;
   const seenCleared = seen.length === 0;
   useEffect(() => {

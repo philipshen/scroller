@@ -110,6 +110,7 @@ A few knobs for the For You tab (Top and New are always HN's own order):
   taste (default Some).
 - **Minimum points**: hide stories with fewer upvotes (default 5).
 - **Muted words & sites**: never shown, in any tab.
+- **Report and block**: ••• on a comment (or the link under a story) flags it on Hacker News, or blocks its author. Unblock in the settings.
 - **Boost topics** and **Boost post types** (Show HN, Ask HN, Launch HN, Papers, Blogs, Code, News, Videos, Social
   posts, Jobs; `postType` in `reco/features.ts`): a tap pushes the model toward it; lit up while it already leans that way.
 - **You like / You don't like**: what it learned; tap one to make it forget.
