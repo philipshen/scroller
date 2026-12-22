@@ -45,7 +45,6 @@ export default function AboutScreen() {
             Your history, likes, saves, and highlights are stored on the phone, and deleted when you delete the app.
           </Note>
           <Note title="Open source">The code is public. Read it, fork it, or send a fix.</Note>
-          <Row icon="logo-github" label="Source code" detail="GitHub" onPress={() => open(`https://github.com/${REPO}`)} external />
           <Note title="Free forever" last>
             The app costs nothing to run, so it is free to use.
           </Note>
@@ -64,6 +63,7 @@ export default function AboutScreen() {
         </Group>
 
         <Group>
+          <Row icon="logo-github" label="Source code" detail="GitHub" onPress={() => open(`https://github.com/${REPO}`)} external />
           {/* A pre-filled GitHub issue, with the stories the reader could not read lately. */}
           <Row icon="bug" tint="#ff453a" label="Report a problem" detail="GitHub" onPress={() => void reportProblem()} external last />
         </Group>
