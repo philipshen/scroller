@@ -4,6 +4,7 @@ import { Pressable } from './Pressable';
 import type { ABlock, ASpan } from '../lib/articleTypes';
 import { linkifySpans } from '../lib/linkify';
 import { openLink } from '../lib/openLink';
+import { gripped } from '../lib/tapHold';
 import { FONT, MONO, themed, useTheme, type Palette } from '../theme';
 import { viewImage } from './ImageViewer';
 import { useImageSize } from './imageSize';
@@ -27,7 +28,7 @@ function Spans({ spans }: { spans: ASpan[] }) {
         <Text
           key={i}
           style={[spanStyle(s, C), s.href ? st.link : null]}
-          onPress={s.href && links ? () => openLink(s.href!) : undefined}
+          onPress={s.href && links ? () => !gripped() && openLink(s.href!) : undefined}
         >
           {s.text}
         </Text>

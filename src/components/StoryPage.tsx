@@ -28,7 +28,7 @@ import { SourceNotice } from './SourceNotice';
 import { linkParts } from '../lib/linkify';
 import { openLink, openVideo } from '../lib/openLink';
 import { reportStory } from '../lib/readerReport';
-import { tapsHeld } from '../lib/tapHold';
+import { setGrip, tapsHeld } from '../lib/tapHold';
 import type { FeedItem, Story } from '../reco/types';
 import { useStore } from '../state/store';
 import { avatarColor, compact, FONT, themed, timeAgo, useTheme, type Palette } from '../theme';
@@ -91,6 +91,8 @@ const READ_SHARE = 0.6;
 const LONG_PRESS_MS = 350;
 /** Focused: long-press, then move the finger this far up (next story) or down (previous story). */
 const FLIP_PX = 36;
+/** A finger that moves this far before the long-press time is scrolling, not holding. */
+const HOLD_SLOP = 10;
 /** Blocks rendered on a card (and in the reader while it grows); the rest is clipped anyway. */
 const CARD_BLOCKS = 10;
 /** Width of the action column on the right. */
@@ -801,6 +803,8 @@ function StoryViewImpl({
   /** Where the finger is now (page y), and where it was when a long-press took hold (null: no hold). */
   const touchY = useRef(0);
   const hold = useRef<number | null>(null);
+  /** A finger down on the open story, waiting to become a hold: where it went down, and the timer. */
+  const pending = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   /** A long-press holds the story: its text stops scrolling until the finger lifts. */
   const [held, setHeld] = useState(false);
 
@@ -818,16 +822,38 @@ function StoryViewImpl({
     a.onRead(true);
   };
 
-  /** Unfocused: open the story. Focused (in the feed): hold it, ready to swipe to the next or previous one. */
-  const longPress = () => {
-    if (!focused) return tap();
-    if (!onFlip || tapsHeld()) return;
-    hold.current = touchY.current;
-    setHeld(true);
-    haptic(true);
+  const cancelPending = () => {
+    if (pending.current) clearTimeout(pending.current.timer);
+    pending.current = null;
+  };
+  /**
+   * Focused (in the feed): a long-press anywhere on the story, on text, a picture,
+   * a link or a button alike, holds it, ready to swipe to the next or previous
+   * one. A timer on this view, not a Pressable's long-press: whatever is under
+   * the finger takes the touch, but this view still sees it.
+   */
+  const onTouchStart = (e: GestureResponderEvent) => {
+    const { pageX, pageY, touches } = e.nativeEvent;
+    touchY.current = pageY;
+    cancelPending();
+    if (!focused || !onFlip || touches.length > 1 || hold.current !== null) return;
+    pending.current = {
+      x: pageX,
+      y: pageY,
+      timer: setTimeout(() => {
+        pending.current = null;
+        if (tapsHeld()) return;
+        hold.current = touchY.current;
+        setGrip(true);
+        setHeld(true);
+        haptic(true);
+      }, LONG_PRESS_MS),
+    };
   };
   const onTouchMove = (e: GestureResponderEvent) => {
     touchY.current = e.nativeEvent.pageY;
+    const p = pending.current;
+    if (p && Math.hypot(e.nativeEvent.pageX - p.x, e.nativeEvent.pageY - p.y) > HOLD_SLOP) cancelPending();
     if (hold.current === null) return;
     const dy = touchY.current - hold.current;
     if (Math.abs(dy) < FLIP_PX) return;
@@ -836,9 +862,13 @@ function StoryViewImpl({
     if (onFlip?.(dy < 0 ? 1 : -1)) haptic(false);
   };
   const release = () => {
+    cancelPending();
     hold.current = null;
+    setGrip(false);
     if (held) setHeld(false);
   };
+  // Never leave a timer behind.
+  useEffect(() => () => cancelPending(), []);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
@@ -880,9 +910,7 @@ function StoryViewImpl({
     <View
       style={[s.page, height ? { height } : s.fill]}
       // Touch events reach this view whoever handles the touch: they follow the finger for the long-press swipe.
-      onTouchStart={(e) => {
-        touchY.current = e.nativeEvent.pageY;
-      }}
+      onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={release}
       onTouchCancel={release}
@@ -912,9 +940,9 @@ function StoryViewImpl({
           onPress={tap}
           // Focusing and unfocusing give their own, stronger haptic.
           haptic={false}
-          // Unfocused: long-press opens it too. Focused: long-press never unfocuses; in the feed it holds the
-          // story, and a swipe up or down then moves to the next or previous one.
-          onLongPress={longPress}
+          // Unfocused: long-press opens it too. Focused: long-press never unfocuses (in the feed it holds
+          // the story, for a swipe to the next or previous one: see onTouchStart).
+          onLongPress={focused ? () => {} : tap}
           delayLongPress={LONG_PRESS_MS}
           style={s.content}
           accessibilityLabel={focused ? undefined : 'Read the story'}

@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { parseHnHtml, type Span } from '../lib/html';
 import { linkifySpans } from '../lib/linkify';
 import { openLink } from '../lib/openLink';
+import { gripped } from '../lib/tapHold';
 import { MONO, FONT } from '../theme';
 
 type Props = { html: string; color: string; linkColor: string; quoteColor: string; fontSize?: number; /** false: links are plain text */ links?: boolean };
@@ -19,7 +20,7 @@ function Spans({ spans, linkColor, links }: { spans: Span[]; linkColor: string; 
             sp.code && { fontFamily: MONO, fontSize: 13 },
             sp.href ? { color: linkColor, textDecorationLine: 'underline' } : null,
           ]}
-          onPress={sp.href && links ? () => openLink(sp.href!) : undefined}
+          onPress={sp.href && links ? () => !gripped() && openLink(sp.href!) : undefined}
         >
           {sp.text}
         </Text>
