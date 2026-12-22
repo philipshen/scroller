@@ -323,13 +323,6 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  // In the native sheet, react-native-screens sizes the list to the whole sheet
-  // (it looks for a scroll view and sets its frame), which put the list under
-  // the header. So there the list fills the sheet on purpose, and the header
-  // and the composer float over it; the list pads its content by their heights.
-  const overlay = variant === 'native';
-  const [headerH, setHeaderH] = useState(0);
-  const [composerH, setComposerH] = useState(0);
   // A new story starts fresh. (The sheet keeps the last story while it animates out.)
   if (story && story !== shown) {
     setShown(story);
@@ -434,14 +427,10 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
     </View>
   );
 
-  const pad = overlay ? { paddingTop: headerH, paddingBottom: composerH } : null;
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
       {variant !== 'panel' ? (
-        <View
-          style={[s.header, { borderBottomColor: p.line }, overlay && [s.overlayTop, { paddingTop: 18, backgroundColor: p.bg }]]}
-          onLayout={overlay ? (e) => setHeaderH(Math.round(e.nativeEvent.layout.height)) : undefined}
-        >
+        <View style={[s.header, { borderBottomColor: p.line }, variant === 'native' && { paddingTop: 18 }]}>
           {variant === 'sheet' ? <View style={s.handle} /> : null}
           {/* The title stays centered; the controls sit at the edges. */}
           <View style={s.headerRow}>
@@ -487,45 +476,49 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
 
       <CommentCtx.Provider value={ctx}>
         {!shown ? (
-          <View style={[s.center, pad]} />
+          <View style={s.center} />
         ) : error ? (
-          <View style={[s.center, pad]}>
+          <View style={s.center}>
             <Text style={[s.metaText, { color: p.dim }]}>Could not load comments.</Text>
             <Text style={[s.more, { color: p.dim }]} onPress={retry}>
               Try again
             </Text>
           </View>
         ) : !thread ? (
-          <View style={[s.center, pad]}>
+          <View style={s.center}>
             <ActivityIndicator color={p.dim} />
           </View>
         ) : comments.length === 0 ? (
-          <View style={[s.center, pad]}>
+          <View style={s.center}>
             <Text style={[s.metaText, { color: p.dim }]}>No comments yet. Be the first.</Text>
           </View>
         ) : (
-          <FlatList
-            ref={list}
-            style={overlay ? StyleSheet.absoluteFill : undefined}
-            contentContainerStyle={overlay ? pad : undefined}
-            scrollIndicatorInsets={overlay ? { top: headerH, bottom: composerH } : undefined}
-            data={comments}
-            keyExtractor={(c) => c.id}
-            renderItem={({ item }) => <TopComment c={item} />}
-            extraData={ctx}
-            initialNumToRender={8}
-            windowSize={7}
-            keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={engage}
-            onScroll={(e) => {
-              if (variant === 'panel') engage();
-              onScrollY?.(e.nativeEvent.contentOffset.y);
-            }}
-            scrollEventThrottle={32}
-            // At the top, a swipe down moves the sheet instead of bouncing the list.
-            bounces={variant !== 'sheet'}
-            overScrollMode="never"
-          />
+          // The list needs a native parent of its own (collapsable off). Without it, view
+          // flattening makes the list a direct child of the native sheet, and
+          // react-native-screens then sets its frame: the list got a height of 0, and went
+          // blank, when the sheet was dragged to full height.
+          <View collapsable={false} style={{ flex: 1 }}>
+            <FlatList
+              ref={list}
+              style={{ flex: 1 }}
+              data={comments}
+              keyExtractor={(c) => c.id}
+              renderItem={({ item }) => <TopComment c={item} />}
+              extraData={ctx}
+              initialNumToRender={8}
+              windowSize={7}
+              keyboardShouldPersistTaps="handled"
+              onScrollBeginDrag={engage}
+              onScroll={(e) => {
+                if (variant === 'panel') engage();
+                onScrollY?.(e.nativeEvent.contentOffset.y);
+              }}
+              scrollEventThrottle={32}
+              // At the top, a swipe down moves the sheet instead of bouncing the list.
+              bounces={variant !== 'sheet'}
+              overScrollMode="never"
+            />
+          </View>
         )}
       </CommentCtx.Provider>
 
@@ -533,9 +526,7 @@ export function CommentsView({ story, variant, onClose, onEngage, onScrollY, rep
         style={[
           s.composer,
           { backgroundColor: p.composerBg, borderTopColor: p.line, paddingBottom: variant !== 'panel' ? Math.max(insets.bottom, 10) : 14 },
-          overlay && s.overlayBottom,
         ]}
-        onLayout={overlay ? (e) => setComposerH(Math.round(e.nativeEvent.layout.height)) : undefined}
       >
         {account ? (
           <>
@@ -787,8 +778,6 @@ const s = StyleSheet.create({
   header: { paddingTop: 8, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#d5d5d8', marginBottom: 8 },
   headerRow: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 104 },
-  overlayTop: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2 },
-  overlayBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 2 },
   edge: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
   sortChip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   sortChipText: { fontFamily: FONT, fontSize: 12.5, fontWeight: '600' },

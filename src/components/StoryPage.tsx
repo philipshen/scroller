@@ -25,6 +25,7 @@ import type { ABlock, ArticleResult } from '../lib/articleTypes';
 import { paywallFromDomain, siteOf } from '../lib/paywall';
 import type { Source } from '../lib/sources';
 import { SourceNotice } from './SourceNotice';
+import { hnItemUrl } from '../lib/hn';
 import { linkParts } from '../lib/linkify';
 import { openLink, openVideo } from '../lib/openLink';
 import { reportStory } from '../lib/readerReport';
@@ -136,20 +137,13 @@ function Favicon({ domain }: { domain: string | null }) {
 }
 
 /**
- * The author's (or site's) home page, in a native half sheet.
- * HN text posts go to the poster's HN profile.
+ * The story's original link, in a native half sheet (https only, so a plain
+ * http page opens in the in-app browser). HN text posts open on Hacker News.
  */
-function openHome(url: string) {
-  router.push({ pathname: '/site', params: { url } });
-}
-
-function homeOf(story: Story): string {
-  if (!story.domain) return `https://news.ycombinator.com/user?id=${encodeURIComponent(story.author)}`;
-  try {
-    return `https://${new URL(story.url ?? '').host}/`;
-  } catch {
-    return `https://${story.domain}/`;
-  }
+function openOriginal(story: Story) {
+  const url = story.url ?? hnItemUrl(story.id);
+  if (/^https:\/\//i.test(url)) router.push({ pathname: '/site', params: { url } });
+  else openLink(url);
 }
 
 /** Title and source line. */
@@ -163,7 +157,7 @@ function Head({
   item: FeedItem;
   article: ArticleResult | null;
   links: boolean;
-  /** The story is open: the site name opens its home page (on a card, a tap there opens the story) */
+  /** The story is open: the site name opens the original link (on a card, a tap there opens the story) */
   interactive: boolean;
   notice: ReactNode;
 }) {
@@ -177,11 +171,12 @@ function Head({
       </Text>
       <View style={s.metaRow}>
         <Pressable
-          onPress={() => openHome(homeOf(story))}
+          onPress={() => openOriginal(story)}
           disabled={!interactive}
           style={s.source}
           hitSlop={6}
-          accessibilityLabel={`About ${story.domain ?? story.author}`}
+          accessibilityRole="link"
+          accessibilityLabel={`Open the original on ${story.domain ?? 'Hacker News'}`}
         >
           <Favicon domain={story.domain} />
           <Text style={s.meta} numberOfLines={1}>
@@ -255,15 +250,6 @@ function Linked({ text, links }: { text: string; links: boolean }) {
   );
 }
 
-/** The author's profile page on their network. */
-function profileOf(post: Extract<ArticleResult, { kind: 'post' }>): string {
-  const handle = post.handle.replace(/^@/, '');
-  if (post.network === 'x') return `https://x.com/${handle}`;
-  if (post.network === 'bluesky') return `https://bsky.app/profile/${handle}`;
-  const [user, host] = handle.split('@');
-  return `https://${host}/@${user}`;
-}
-
 /** A social post: the author where the title goes, then the words, big. */
 function PostContent({
   item,
@@ -293,7 +279,7 @@ function PostContent({
             <Text style={s.avatarText}>{post.author.slice(0, 1).toUpperCase()}</Text>
           </View>
         )}
-        <Pressable onPress={() => openHome(profileOf(post))} style={{ flex: 1 }} hitSlop={6} accessibilityLabel={`${post.author} on ${net.label}`}>
+        <Pressable onPress={() => openOriginal(item.story)} style={{ flex: 1 }} hitSlop={6} accessibilityRole="link" accessibilityLabel={`Open the post by ${post.author} on ${net.label}`}>
           <Text style={s.postAuthor} numberOfLines={1}>
             {post.author}
           </Text>
@@ -503,7 +489,7 @@ function Body({
         ) : null}
         {article.kind === 'page' ? (
           // The reader could not show this page: an obvious button opens the original (on a card too).
-          <Pressable onPress={article.paywall && story.url?.startsWith('https://') ? () => openHome(story.url!) : a.onOpen} style={({ pressed }) => [s.readOnSite, pressed && { opacity: 0.7 }]} accessibilityRole="link">
+          <Pressable onPress={article.paywall && story.url?.startsWith('https://') ? () => openOriginal(story) : a.onOpen} style={({ pressed }) => [s.readOnSite, pressed && { opacity: 0.7 }]} accessibilityRole="link">
             <Ionicons name="open-outline" size={17} color={C.text} />
             <Text style={s.readOnSiteText} numberOfLines={1}>
               Read on {story.domain ?? 'the site'}

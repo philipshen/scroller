@@ -5,9 +5,8 @@ import { WebView } from 'react-native-webview';
 import { FONT, themed, useTheme, type Palette } from '../theme';
 
 /**
- * Who wrote this: the site's (or author's) home page, in a native sheet that
- * opens at half height and drags up to full height. Phones only; the web
- * opens the page in a new tab instead (see StoryPage).
+ * A story's original page (or its PDF), in a native sheet that opens at half
+ * height and drags up to full height (see StoryPage).
  */
 export default function SiteSheet() {
   const C = useTheme();

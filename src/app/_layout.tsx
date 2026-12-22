@@ -48,7 +48,7 @@ function Screens() {
         <Stack.Screen
           name="site"
           options={{
-            // The author's home page: half height, drag up for full height.
+            // A story's original page: half height, drag up for full height.
             presentation: 'formSheet',
             sheetAllowedDetents: [0.5, 1],
             sheetInitialDetentIndex: 0,

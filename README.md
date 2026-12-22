@@ -180,7 +180,7 @@ Stories open in the same reader (`/story/[id]`).
 There is no long-press menu. Highlights made with the old one still show their marker, stay in Readwise, and their
 stories are in Saves & likes → Read. Making new highlights waits for native text selection (a development build).
 
-Tap the site or author name under a title to open its home page in a native half sheet (`/site`), drag up for full
+Tap the site or author name under a title to open the original link in a native half sheet (`/site`), drag up for full
 height. Comments open in a native half sheet too (`/comments/[id]`).
 
 ### Paywalls
