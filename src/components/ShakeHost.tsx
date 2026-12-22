@@ -9,6 +9,8 @@ import { shakeDetector } from '../lib/shake';
 import { closeImage } from './ImageViewer';
 
 const INTERVAL_MS = 80;
+/** Screens where you type a password or a token: never in a picture, because feedback is public. */
+const PRIVATE = ['/login', '/readwise', '/signin'];
 
 /** Shake the phone anywhere in the app: take a screenshot and open the feedback form. */
 export function ShakeHost() {
@@ -26,7 +28,7 @@ export function ShakeHost() {
       if (from === '/feedback') return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       // The picture first: the form would cover the screen. No picture: the form still opens.
-      const jpeg = await captureScreen({ format: 'jpg', quality: 0.8, result: 'base64' }).catch(() => null);
+      const jpeg = PRIVATE.includes(from) ? null : await captureScreen({ format: 'jpg', quality: 0.8, result: 'base64' }).catch(() => null);
       setShot(jpeg ? { jpeg: jpeg.replace(/\s/g, ''), screen: from } : null);
       // The image viewer is a layer above every screen: the form would open under it.
       closeImage();
